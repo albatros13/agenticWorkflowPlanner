@@ -2,7 +2,7 @@
 
 Supported:
 
-* declarations ``Fact`` (``Identified by String|Int|T1 * T2``, ``Holds when``), ``Act`` (``Actor``,
+* declarations ``Fact`` (primitive, finite literal, or product domains; ``Holds when``), ``Act`` (``Actor``,
   ``Recipient``, ``Related to``, ``Holds when``, ``Conditioned by``, ``Creates``, ``Terminates``),
   ``Duty`` (``Holder``, ``Claimant``, ``Related to``, ``Violated when``);
 * statements ``#require "file".``, ``+term.``, ``-term.``, ``act(args).``, ``?expr.``;
@@ -66,6 +66,7 @@ def tokenize(text: str) -> list[Tok]:
 @dataclass(frozen=True)
 class Lit:
     value: Union[str, int, bool]
+    symbolic: bool = field(default=False, compare=False)  # Employee is the string "Employee"
 
 
 @dataclass(frozen=True)
@@ -205,6 +206,8 @@ class _Parser:
             return Wrap(t.value, inner)
         if t.value in KEYWORDS:
             raise EflintSyntaxError(f"unsupported keyword {t.value!r} in {self.text.strip()!r}")
+        if "A" <= t.value[0] <= "Z":
+            return Lit(t.value, symbolic=True)
         if self.at("("):
             self.take("(")
             args: list[Expr] = []
@@ -241,6 +244,26 @@ def parse_term(text: str) -> App:
     return e
 
 
+def literal_domain(parts: list[str]) -> tuple[str | int, ...] | None:
+    """Finite ``Identified by`` values; None means primitive/component type names.
+
+    Capitalized names are plain string literals, just as in the Rust eFLINT parser.
+    Keep their source spelling in ``identified_by`` so rendering preserves the user's notation.
+    """
+    if not parts:
+        return None
+    values = []
+    for part in parts:
+        try:
+            e = parse_expr(part)
+        except EflintSyntaxError:
+            return None
+        if not isinstance(e, Lit) or isinstance(e.value, bool):
+            return None
+        values.append(e.value)
+    return tuple(values)
+
+
 # --- printer -----------------------------------------------------------------------------------
 
 _PREC = {"||": 1, "&&": 2}
@@ -256,7 +279,7 @@ def _lit(v) -> str:
 
 def to_text(e: Expr, prec: int = 0) -> str:
     if isinstance(e, Lit):
-        return _lit(e.value)
+        return str(e.value) if e.symbolic else _lit(e.value)
     if isinstance(e, Var):
         return e.name
     if isinstance(e, App):
@@ -476,10 +499,16 @@ def _parse_decl(text: str) -> Decl:
         if cid == "derived_from":
             raise EflintSyntaxError(f"'Derived from' is not supported ({decl.name}); use 'Holds when'")
         if cid == "identified_by":
-            parts = [t.value for t in body if t.value != "*"]
-            if not parts or any(t.kind != "name" for t in body if t.value != "*"):
+            # Literal lists use commas; component types use '*'. Do not conflate them.
+            parts = [_slice(text, p) for p in _split_commas(body)]
+            if body and body[-1].value != "," and literal_domain(parts) is not None:
+                decl.identified_by = parts
+                continue
+            if (not body or len(body) % 2 == 0 or
+                    any(t.kind != "name" or literal_domain([t.value]) is not None for t in body[::2]) or
+                    any(t.value != "*" for t in body[1::2])):
                 raise EflintSyntaxError(f"unsupported 'Identified by {src}' in {decl.name}")
-            decl.identified_by = parts
+            decl.identified_by = [t.value for t in body[::2]]
         elif cid in ("actor", "recipient", "holder", "claimant"):
             if len(body) != 1 or body[0].kind != "name":
                 raise EflintSyntaxError(f"'{cid}' of {decl.name} must be a single type name, got {src!r}")

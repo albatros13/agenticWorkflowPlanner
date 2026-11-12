@@ -144,6 +144,7 @@
     }
   ],
   "globalActions": {
+    "adoptQualificationRules": { "description": "Adopt reviewed rules and invalidate verification." },
     "reviseDescription": {
       "description": "Revise natural-language description at any stage.",
       "semanticsChangingTransition": "MODEL_IN_PROGRESS"

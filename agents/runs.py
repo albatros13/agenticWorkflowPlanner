@@ -36,3 +36,27 @@ def is_run_id(run_id: str | None) -> bool:
 def read_json(path: Path) -> dict | None:
     """The JSON object in ``path``, or None when the file does not exist."""
     return json.loads(path.read_text(encoding="utf-8")) if path.is_file() else None
+
+
+def matching_run(root: Path, run_ids: list[str], current: str, filename: str,
+                 *, wrapped_json: bool = False) -> Path:
+    """Find the current artifact among this project's runs in the owning agent's storage."""
+    for run_id in reversed(run_ids):
+        if not is_run_id(run_id):
+            continue
+        run = root / run_id
+        try:
+            report = read_json(run / "report.json") or {}
+            revision_status = read_json(run / "revision_status.json") or {}
+            if (report.get("status", "succeeded") != "succeeded" or
+                    revision_status.get("data", {}).get("status", "succeeded") != "succeeded"):
+                continue
+            saved = (run / filename).read_text(encoding="utf-8")
+            if wrapped_json:
+                saved = json.loads(saved)["data"]
+        except (OSError, ValueError, KeyError, TypeError):
+            continue
+        if saved == current:
+            return run
+    raise ValueError("No saved generation run matches the project's current artifact. "
+                     "Generate it in this project first; editing requires its original context.")

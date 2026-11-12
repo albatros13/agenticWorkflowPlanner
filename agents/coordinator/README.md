@@ -34,6 +34,36 @@ classification and forwarded verbatim, never echoed through the LLM.
 | `list_capabilities` | Lists the registered agents and what they do ("help"). Also part of the reply when a message isn't understood. | — |
 | `open_project`, `project_status`, `list_projects`, `find_project`, `revise_description`, `delete_project` | Project management. `revise_description` with a semantic change invalidates prior verification. | — |
 
+### Editing generated artifacts
+
+Select a project, then describe a change to its current artifact:
+
+```text
+Change the eFLINT. Allow the subject to give consent repeatedly.
+Change the BPMN: add a review step before approval.
+Change the qualification rules: map completion to the registration event.
+```
+
+The coordinator loads the current handoff file. For eFLINT and BPMN, the owning agent finds
+the matching successful run among the project's saved run IDs and reuses its original source,
+structured model and scenarios/evidence. Instructions are stored separately from the original
+source. New runs preserve earlier outputs. An imported artifact without matching generation
+context cannot yet be edited this way.
+
+Validated eFLINT/BPMN edits become active immediately; failed or ambiguous candidates leave the
+current output unchanged. Successful changes invalidate prior verification and mark existing
+qualification rules as stale. BPMN changes also discard the old derived Petri net, which can be
+generated again from the revised diagram. Reassess qualification rules before verification.
+
+Qualification edits repair the active accepted proposal, or the latest saved draft if no rules
+are active. They still require `Accept qualification proposal <id>`. To edit a particular draft,
+use the existing `Repair qualification proposal <id>: <instructions>` command. A proposal whose
+model inputs changed must be proposed again. Manual rules without a saved proposal are not
+automatically converted into proposals.
+
+The existing agent payloads accept `change_instructions`, `current_artifact`, and `run_ids` for
+eFLINT/BPMN editing over either transport. No additional service or artifact registry is needed.
+
 ### Adding an agent
 
 Add the agent to `config/agents.json` and its handler to `factory.py` (a remote `http` agent needs
@@ -162,3 +192,10 @@ Projects are saved under `storage/projects/<user_id>/<project_id>.json` (see
 `tests/coordinator/` (state machine, project store), `tests/test_coordinator.py`,
 `tests/test_coordinator_service.py`, `tests/test_coordinator_petri_net.py`,
 `tests/test_coordinator_eflint.py` and `tests/test_coordinator_capabilities.py`, all offline.
+
+Standalone eFLINT properties can be described with `Propose eFLINT properties: <requirements>`.
+Review the returned LTL, then use `Accept eFLINT properties <id>` to check it. Use
+`Check eFLINT properties` to rerun the accepted set. See the
+[property author guide](../eflint_property_author/README.md) for revision, downloads,
+finite-trace semantics and configuration. These checks require only the specification
+and do not change the process-verification lifecycle.

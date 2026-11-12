@@ -1,0 +1,13 @@
+
+Create a new project named Reimbursement Process
+
+Create a BPMN model from the following process desciption:
+
+```
+When an employee makes a purchase that relates to his work, he can make
+a reimbursement request. 
+When this request is made, their manager should either accept or deny the request for reimbursement. 
+Denying a request sends an email to the employee stating that the request has been denied.
+Accepting a request forwards the decision to the financial departement, which then adds the
+reimbursed amount to the next salary payment.
+```

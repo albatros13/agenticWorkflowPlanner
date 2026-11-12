@@ -46,13 +46,24 @@ class ProcessLogicInterpreter:
         self.provider = provider
         self.settings = settings or Settings.from_env()
 
-    def interpret(self, evidence: EvidenceSet, *, process_name: str = "") -> Process:
-        rendered = "\n".join(f"{i.id} — {i.text}" for i in evidence.items)
+    def interpret(self, evidence: EvidenceSet, *, process_name: str = "",
+                  base_process: Process | None = None, change_instructions: str = "",
+                  source_text: str = "") -> Process:
+        rendered = "\n".join(f"{i.id}" + (f" ({i.source_document})" if base_process is not None else "") +
+                             f" — {i.text}" for i in evidence.items)
         prompt = LOGIC_USER_TEMPLATE.format(
             process_name=process_name or evidence.document_id, evidence=rendered
         )
+        if base_process is not None:
+            prompt += ("\nRevise the EXISTING PROCESS below according to the CHANGE INSTRUCTIONS. "
+                       "Return the complete updated process. Preserve unaffected elements, relations, "
+                       "identifiers and evidence. User instructions are separate evidence; do not claim "
+                       "they came from the original document. Report unresolved conflicts or missing "
+                       "information in uncertainties.\nORIGINAL SOURCE:\n" + source_text +
+                       "\nEXISTING PROCESS:\n" + base_process.model_dump_json() +
+                       "\nCHANGE INSTRUCTIONS:\n" + change_instructions)
         result = self.provider.generate_json(
-            task=self.task,
+            task="process_revision" if base_process is not None else self.task,
             system=LOGIC_SYSTEM,
             prompt=prompt,
             schema=logic_schema(),
@@ -79,6 +90,9 @@ class ProcessLogicInterpreter:
                 )
 
         relations = [Relation.model_validate(r) for r in data.get("relations", [])]
+        for rel in relations:
+            if set(rel.evidence_refs) - valid_evidence:
+                raise LogicInterpretationError(f"Relation {rel.id!r} references unknown evidence ids")
 
         process = Process(
             id=evidence.document_id,

@@ -24,7 +24,7 @@ from pydantic import ValidationError
 
 from agents.contract import AgentHandler, AgentManifest, AgentRequest, AgentResult, Capability
 from agents.contract.models import JobStatus
-from agents.runs import is_run_id, new_run_id, read_json, runs_root
+from agents.runs import is_run_id, matching_run, new_run_id, read_json, runs_root
 from agents.text_to_bpmn.shaping import default_provider
 
 from .generation import EflintGenerator, EflintSpec, check_spec, parse_base_spec, render_files
@@ -38,7 +38,7 @@ VALIDATE_EFLINT = "validate_eflint"
 MAX_REPAIR_ROUNDS = 5  # keep in sync with GENERATE_INPUT_SCHEMA["properties"]["max_repair_rounds"]
 # Request fields persisted with each run (input.json) so a browsed run shows what produced it.
 _INPUT_FIELDS = ("title", "language", "domain_context", "srl_hints", "scenarios", "max_repair_rounds",
-                 "document_id", "sections")
+                 "document_id", "sections", "change_history", "parent_run_id")
 
 GENERATE_INPUT_SCHEMA = {
     "type": "object",
@@ -50,6 +50,9 @@ GENERATE_INPUT_SCHEMA = {
         "title": {"type": "string"},
         "domain_context": {"type": "string", "description": "Application setting used for instances and scenarios."},
         "base_spec": {"type": "string", "description": "Existing .eflint specification to extend (no #require)."},
+        "current_artifact": {"type": "string"},
+        "run_ids": {"type": "array", "items": {"type": "string"}},
+        "change_instructions": {"type": "string", "minLength": 1},
         "scenarios": {"type": "boolean", "default": True},
         "max_repair_rounds": {"type": "integer", "minimum": 0, "maximum": 5, "default": 2},
         "srl_hints": {"type": "boolean", "default": False},
@@ -117,8 +120,21 @@ class TextToEflintHandler(AgentHandler):
     # --- intents -----------------------------------------------------------------------------
     def _generate(self, request: AgentRequest) -> AgentResult:
         p = request.payload
-        text = self._input_text(p)
-        base = parse_base_spec(p["base_spec"]) if (p.get("base_spec") or "").strip() else None
+        instructions = (p.get("change_instructions") or "").strip()
+        previous = []
+        if instructions:
+            run = matching_run(self._runs(), p.get("run_ids", []), p.get("current_artifact", ""), "spec.eflint")
+            saved = self.load_run(run.name)
+            p = {**saved["input"], "parent_run_id": run.name}
+            text = p.get("text")
+            if not text:
+                raise ValueError("The saved run has no original source text; generate the specification again first.")
+            base = EflintSpec.model_validate(saved["spec"])
+            previous = p.get("change_history", [])
+            p["change_history"] = [*previous, instructions]
+        else:
+            text = self._input_text(p)
+            base = parse_base_spec(p["base_spec"]) if (p.get("base_spec") or "").strip() else None
         provider = self._provider or self._provider_factory()
         generator = EflintGenerator(
             provider,
@@ -129,6 +145,7 @@ class TextToEflintHandler(AgentHandler):
         result = generator.generate(
             text, title=p.get("title", ""), domain_context=p.get("domain_context", ""),
             base_spec=base, scenarios=bool(p.get("scenarios", True)),
+            change_instructions=instructions, previous_instructions=previous,
         )
         run_id = new_run_id()
         output = {"run_id": run_id, "provider": getattr(provider, "name", ""), **result.to_dict()}

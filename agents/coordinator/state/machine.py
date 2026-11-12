@@ -91,6 +91,14 @@ class StateMachine:
         if action == "deleteProject":
             return TransitionResult(state, action, state, terminal=True)
 
+        if action == "adoptQualificationRules":
+            if state == "RETIRED":
+                raise StateMachineError("Cannot adopt rules into a retired project")
+            later = {"MODEL_READY_FOR_VERIFICATION", "VERIFICATION_IN_PROGRESS", "VERIFICATION_FAILED",
+                     "VERIFIED", "IMPLEMENTATION_GENERATED", "TESTING", "READY_FOR_DEVELOPMENT", "DEPLOYED"}
+            target = "MODEL_READY_FOR_VERIFICATION" if state in later else state
+            return TransitionResult(state, action, target, invalidated=True)
+
         if action == "reviseDescription":
             if semantics_changed:
                 target = self._global.get("reviseDescription", {}).get(

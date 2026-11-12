@@ -270,3 +270,12 @@ EFLINT_VERIFIER_LIVE=1 uv run pytest -q tests/eflint_verifier                   
 
 Run the tests with the project environment (`uv run pytest`, or `pytest` inside an activated
 `.venv`). A system `pytest` (e.g. `/usr/bin/pytest`) does not have the project's dependencies.
+
+## Qualification proposals
+
+The coordinator also runs `qualification_proposer` in process. With a project
+selected and its Petri net and eFLINT stored, enter `Propose qualification rules.`
+Then use `Show`, `Repair`, `Validate`, or `Accept qualification proposal <id>`.
+For repair append `: <clarification>`. Active rules change only on explicit
+acceptance after validation. See [the agent guide](agents/qualification_proposer/README.md)
+for token limits, stale-model handling and optional source text.

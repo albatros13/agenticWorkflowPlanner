@@ -203,6 +203,11 @@ def _check_expr(ctx: _Ctx, types: dict[str, TypeInfo], e: Expr | None, scope: di
                 expected = ", ".join(v for v, _ in info.params)
                 ctx.err("arity", f"{what}: {x.name} takes {len(info.params)} argument(s) ({expected}), got {len(x.args)}", el)
             for a, (_v, p) in zip(x.args, info.params, strict=False):  # arity reported above
+                target = info if info.domain_values is not None else types.get(p)
+                if (target is not None and target.domain_values is not None and isinstance(a, Lit)
+                        and a.value not in target.domain_values):
+                    ctx.err("domain_value", f"{what}: {to_text(a)} is outside the domain of "
+                            f"{target.decl.name}: {target.domain_values!r}", el)
                 at = arg_type(a, local)
                 if at is None or at == p:
                     continue
@@ -234,10 +239,14 @@ def _static(ctx: _Ctx, spec: EflintSpec, decls: list[Decl], types: dict[str, Typ
         info = types[d.name]
         scope = {v: t for v, t in info.params}
         if d.kind == "Fact":
-            for comp in d.identified_by:
-                if comp not in ATOMIC_BASES:
-                    _type_ref(ctx, types, comp, d.name, "identified_by")
-            if d.holds_when is not None and info.base is not None:
+            if info.domain_values is not None:
+                if len({type(v) for v in info.domain_values}) != 1:
+                    ctx.err("mixed_domain", f"{d.name}: finite domain values must be all strings or all integers", d.name)
+            else:
+                for comp in d.identified_by:
+                    if comp not in ATOMIC_BASES:
+                        _type_ref(ctx, types, comp, d.name, "identified_by")
+            if d.holds_when is not None and info.base is not None and info.domain_values is None:
                 ctx.warn("guard_on_atomic",
                          f"'Holds when' on {d.name} (identified by {info.base}) cannot derive instances; it only "
                          f"guards postulated ones — postulate the instances in the initial state instead", d.name)
@@ -292,9 +301,15 @@ def _normalise(s: str) -> str:
     return re.sub(r"\s+", " ", s).strip().lower()
 
 
-def _grounding(ctx: _Ctx, spec: EflintSpec, source_text: str | None) -> None:
+def _grounding(ctx: _Ctx, spec: EflintSpec, source_text: str | None, instruction_text: str = "") -> None:
     norm_text = _normalise(source_text) if source_text else None
     for d in (*spec.facts, *spec.duties, *spec.acts):
+        if d.source.strip().lower() == "user instruction":
+            ctx.info("user_override", f"{d.name} follows a user instruction: {d.explanation}", d.name)
+            if instruction_text and (not d.source_quote.strip() or
+                                    _normalise(d.source_quote) not in _normalise(instruction_text)):
+                ctx.err("ungrounded_instruction", f"{d.name} must quote an actual change instruction", d.name)
+            continue
         is_atomic = getattr(d, "atomic", False)
         if not d.source.strip() and not is_atomic:
             ctx.warn("no_source", f"{d.name} has no source citation (article/paragraph, or 'domain model')", d.name)
@@ -383,13 +398,14 @@ def _run_scenarios(ctx: _Ctx, spec: EflintSpec, sim: Simulator, init: list[App])
     return results
 
 
-def check_spec(spec: EflintSpec, *, source_text: str | None = None, run_scenarios: bool = True) -> Report:
+def check_spec(spec: EflintSpec, *, source_text: str | None = None, run_scenarios: bool = True,
+               instruction_text: str = "") -> Report:
     """Run every check; scenarios execute only if the declarations themselves are error-free."""
     ctx = _Ctx()
     decls = compile_decls(spec, ctx)
     types = build_types(decls)
     _static(ctx, spec, decls, types)
-    _grounding(ctx, spec, source_text)
+    _grounding(ctx, spec, source_text, instruction_text)
     if not spec.scenarios:
         ctx.info("no_scenarios", "the specification has no scenarios, so its behaviour is untested")
     elif not any(not st.expect or st.query == "violated" for sc in spec.scenarios for st in sc.steps):

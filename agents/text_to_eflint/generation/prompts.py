@@ -15,6 +15,19 @@ from .spec import EflintSpec
 
 TASK_DRAFT = "eflint_spec"
 TASK_REPAIR = "eflint_repair"
+TASK_REVISE = "eflint_revision"
+
+
+def revision_prompt(instructions: str, previous: list[str]) -> str:
+    return ("\nREVISION MODE: edit the existing specification according to the CHANGE INSTRUCTIONS. "
+            "Return the complete specification. Keep unrelated declarations, names, citations and "
+            "scenarios unchanged. Update scenario expectations only when the requested change "
+            "requires it, never merely to make a failing test pass. Preserve the distinction between "
+            "regulatory evidence and user-requested behavior: for a user override use source "
+            "'user instruction', quote the instruction in source_quote, and explain any conflict "
+            "with the regulation in explanation. Do not fabricate regulatory support.\n"
+            "PREVIOUS CHANGE INSTRUCTIONS:\n" + json.dumps(previous, ensure_ascii=False) +
+            "\nCHANGE INSTRUCTIONS:\n" + instructions)
 
 _STR = {"type": "string"}
 _STRS = {"type": "array", "items": _STR}
@@ -32,7 +45,7 @@ SPEC_SCHEMA: dict = {
         "title": _STR,
         "facts": {"type": "array", "items": {"type": "object", "properties": {
             "name": _STR,
-            "identified_by": {**_STRS, "description": "['String'] or ['Int'] for atomic types, else the component type names in argument order."},
+            "identified_by": {**_STRS, "description": "['String'] or ['Int'] for open atomic domains; capitalized literals for finite domains, e.g. ['Employee'] or ['Active', 'Expired']; otherwise lowercase component type names in argument order. Finite values render comma-separated, component types with *."},
             "holds_when": {"type": ["string", "null"], "description": "Optional derivation condition (eFLINT expression)."},
             **_GROUNDED,
         }, "required": ["name", "identified_by", "source"]}},
@@ -71,8 +84,16 @@ the schema. Your output is parsed, type-checked and executed; every scenario mus
 
 MODELLING APPROACH
 1. Ontology: one atomic type per kind of agent, object or value (controller, data-subject, data, \
-purpose, ...): identified_by ["String"] (or ["Int"] for counters such as rounds). Names are \
-lowercase kebab-case, singular nouns.
+purpose, ...): identified_by ["String"] (or ["Int"] for counters such as rounds) by default. \
+When the user requests singleton domains, a domain named after its fact, or one representative \
+per role for qualification rules, use finite literal domains: {"name":"employee", \
+"identified_by":["Employee"]} renders Fact employee Identified by Employee. Employee is a \
+string literal, not another type or a recursive reference. Similarly employer -> Employer, \
+uwv -> UWV. Preserve requested/existing finite domains; never widen them to String to repair \
+a spec. Multiple finite values are allowed, e.g. ["Active", "Expired"]. This choice limits the \
+role to the listed identities; keep multiple identities when the user needs to distinguish them. \
+Declaration names are lowercase kebab-case, singular nouns. Composite relations still refer to \
+lowercase fact types, e.g. request identified_by ["employer", "employee"].
 2. Legal conditions: one fact per condition the text imposes (lawfulness, purpose limitation, \
 consent, ...), identified_by the atomic types it relates (e.g. ["controller", "purpose"]).
 3. Process state: facts recording what has happened (e.g. personal-data-collection); their source \
@@ -99,8 +120,13 @@ fact = identified_by order.
 - Operators: &&, ||, !, parentheses, ==, !=, <, <=, >, >=, Holds(t), Enabled(t), Violated(t), \
 (Exists x : e), (Forall x : e), True, False, "string", 123.
 - Fields hold expressions or terms only: no 'Holds when' keyword, no trailing '.'.
-- Never put holds_when on a String/Int type; postulate its instances instead.
-- Instance/scenario terms are ground: every argument is a quoted string or an integer.
+- Never put holds_when on an open String/Int type; postulate its instances instead. Finite \
+domains can derive instances with holds_when. Declaring a finite domain alone does not assert \
+its facts: include employee(Employee) in instances when that role must hold initially.
+- Instance/scenario terms are ground: use quoted strings, integers, capitalized string \
+literals (Employee, UWV), or nested constructors. Values must belong to the declared domain. \
+Use employee(Employee), never employee(employee) as a ground term. Capitalized literals and \
+their quoted forms are equivalent: Employee == "Employee".
 
 ACCURACY AND GROUNDING
 - Model only what the text says; do not invent obligations, exceptions or conditions.
@@ -145,7 +171,7 @@ def draft_prompt(
             json.dumps(frame_hints, ensure_ascii=False), "",
         ]
     if domain_context.strip():
-        parts += [f"APPLICATION CONTEXT (use for instances and scenarios): {domain_context.strip()}", ""]
+        parts += [f"APPLICATION CONTEXT (honour modelling/domain choices; use for instances and scenarios): {domain_context.strip()}", ""]
     if title.strip():
         parts += [f"TITLE: {title.strip()}", ""]
     if not scenarios:
@@ -155,7 +181,8 @@ def draft_prompt(
     return "\n".join(parts)
 
 
-def repair_prompt(text: str, spec: EflintSpec, report: Report, *, max_findings: int = 40) -> str:
+def repair_prompt(text: str, spec: EflintSpec, report: Report, *, max_findings: int = 40,
+                  domain_context: str = "") -> str:
     issues = [f for f in report.findings if f.severity.value in ("error", "warning")][:max_findings]
     lines = [f"- [{f.severity.value}] {f.element + ': ' if f.element else ''}{f.message}" for f in issues]
     return "\n".join([
@@ -165,6 +192,7 @@ def repair_prompt(text: str, spec: EflintSpec, report: Report, *, max_findings: 
         "If a scenario expectation fails, decide from the legal text which side is wrong: fix the "
         "declarations when the text supports the expectation; change the expectation only if it "
         "misreads the text.",
+        "APPLICATION CONTEXT (preserve requested modelling/domain choices):", domain_context,
         "",
         "FINDINGS:", *lines, "",
         "SPECIFICATION:", _dump(spec), "",

@@ -9,7 +9,7 @@ from typing import Callable
 
 from agents.contract import AgentHandler, AgentManifest, AgentRequest, AgentResult, Capability
 from agents.contract.models import JobStatus
-from agents.runs import new_run_id
+from agents.runs import matching_run, new_run_id
 
 from .pipeline.config import Settings
 from .pipeline.llm.base import LLMError, LLMProvider
@@ -61,8 +61,12 @@ class TextToBpmnHandler(AgentHandler):
                         "properties": {
                             "text": {"type": "string", "minLength": 1},
                             "process_name": {"type": "string"},
+                            "current_artifact": {"type": "string"},
+                            "run_ids": {"type": "array", "items": {"type": "string"}},
+                            "change_instructions": {"type": "string", "minLength": 1},
                         },
-                        "required": ["text"],
+                        "anyOf": [{"required": ["text"]},
+                                  {"required": ["current_artifact", "run_ids", "change_instructions"]}],
                     },
                 )
             ],
@@ -78,7 +82,8 @@ class TextToBpmnHandler(AgentHandler):
             )
 
         text = (request.payload.get("text") or "").strip()
-        if not text:
+        instructions = (request.payload.get("change_instructions") or "").strip()
+        if not text and not instructions:
             return AgentResult(
                 agent="text_to_bpmn",
                 intent=request.intent,
@@ -103,9 +108,14 @@ class TextToBpmnHandler(AgentHandler):
         pipe = Pipeline(provider, store=store, settings=settings)
 
         try:
-            pipe.ingest_text(text)
-            evidence = pipe.extract_evidence()
-            process = pipe.interpret(process_name=process_name)
+            if instructions:
+                base = matching_run(runs_dir, request.payload.get("run_ids", []),
+                                    request.payload.get("current_artifact", ""), "bpmn.json", wrapped_json=True)
+                evidence, process = pipe.revise(ArtifactStore(base), instructions)
+            else:
+                pipe.ingest_text(text)
+                evidence = pipe.extract_evidence()
+                process = pipe.interpret(process_name=process_name)
             annotations = pipe.ground_terminology()
             model = pipe.compile_bpmn()
         except Exception as exc:  # surface pipeline/LLM failures
@@ -122,6 +132,15 @@ class TextToBpmnHandler(AgentHandler):
             "resources": build_resources(evidence, process, annotations, model),
             "validation": build_validation(model.bpmn_xml, model.dmn_xml),
         }
+        if instructions:
+            checks = output["validation"]
+            output["uncertainties"] = process.uncertainties
+            output["status"] = ("succeeded" if checks["bpmn_valid"] and checks["connectivity_ok"]
+                                and checks["dmn_valid"] is not False and not process.uncertainties
+                                and not any(e.status.value in ("MISSING", "AMBIGUOUS")
+                                            for e in [*process.elements, *process.relations])
+                                else "needs_review")
+            store.save("revision_status", {"status": output["status"]})
         return AgentResult(
             agent="text_to_bpmn", intent=request.intent,
             status=JobStatus.succeeded, output=output, artifacts_ref=run_id,

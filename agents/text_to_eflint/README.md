@@ -19,6 +19,32 @@ The code lives in [`generation/`](generation/):
   `Init.eflint`, one `Scenario-<n>.eflint` per scenario), plus a single self-contained
   `spec.eflint`.
 
+## Singleton and finite domains
+
+To use one representative per role when generating qualification rules, request:
+
+> Use singleton domains named after each role: `Fact employee Identified by Employee.`
+> and `Fact employer Identified by Employer.` Keep relations over those fact types.
+
+This can go in `domain_context` for generation or in the change instructions when
+revising an existing specification. The structured representation uses
+`{"name": "employee", "identified_by": ["Employee"]}`. It renders as:
+
+```eflint
+Fact employee Identified by Employee.
+Fact employer Identified by Employer.
+Fact request Identified by employer * employee.
++employee(Employee).
++employer(Employer).
+```
+
+`Employee` is a string literal, equivalent to `"Employee"`; `employee` is the fact
+type. The declaration restricts its domain to one identity; the `+` statements assert
+the role instances. Use multiple values (`Identified by Alice, Bob`) or `String` when
+individual identities must be distinguished. Finite domains render in the ontology,
+round-trip through parsing, and enforce membership during validation and simulation.
+In qualification rules, constants must be quoted: `"Employee"`.
+
 ## What is reused
 
 - **Upstream framework:** the Scattered-Directive *data governance framework* (MIT licence) is

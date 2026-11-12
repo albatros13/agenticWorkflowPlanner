@@ -10,6 +10,8 @@ import logging
 import os
 
 from agents.contract import AgentRegistry
+from agents.qualification_proposer.agent import QualificationProposer
+from agents.eflint_property_author.agent import EflintPropertyAuthor
 from agents.eflint_verifier.agent import EflintVerifierHandler
 from agents.paths import AGENTS_CONFIG, PROJECT_STATES_CONFIG
 from agents.petri_net_generator.agent import PetriNetGeneratorHandler
@@ -56,6 +58,8 @@ def build_coordinator(
     classifier: IntentClassifier | None = None,
 ) -> Coordinator:
     handlers = {
+        "qualification_proposer": QualificationProposer(),
+        "eflint_property_author": EflintPropertyAuthor(),
         "text_to_bpmn": TextToBpmnHandler(),
         "petri_net_generator": PetriNetGeneratorHandler(),  # PM4Py loads lazily on first use
         "text_to_eflint": TextToEflintHandler(),  # LLM provider resolved per request

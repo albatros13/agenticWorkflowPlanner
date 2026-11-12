@@ -13,7 +13,7 @@ from pathlib import Path
 from ..bpmn.compiler import BpmnCompiler, CompiledModel
 from ..config import Settings
 from ..evidence.extractor import EvidenceExtractor
-from ..evidence.models import EvidenceSet
+from ..evidence.models import EvidenceItem, EvidenceSet
 from ..ingestion.base import Document, DocumentLoader
 from ..ingestion.chunker import Chunk, SemanticChunker
 from ..ingestion.markdown_loader import MarkdownLoader
@@ -98,6 +98,30 @@ class Pipeline:
         return process
 
     # --- Stage 4: terminology grounding ---------------------------------------
+    def revise(self, base: ArtifactStore, instructions: str) -> tuple[EvidenceSet, Process]:
+        """Reuse a saved process and its evidence, recording the instruction as a new source."""
+        document = base.require("document")
+        process = Process.model_validate(base.require("ir"))
+        evidence = EvidenceSet.model_validate(base.require("evidence"))
+        evidence_id = "edit_" + self.store.run_dir.name
+        evidence.items.append(EvidenceItem(id=evidence_id, text=instructions,
+                                          source_document="user-instruction:" + self.store.run_dir.name))
+        self.store.save("document", document)
+        self.store.save("chunks", base.require("chunks"))
+        self.store.save("evidence", evidence)
+        self.store.save("revision", {"parent_run_id": base.run_dir.name, "instructions": instructions})
+        revised = ProcessLogicInterpreter(self.provider, self.settings).interpret(
+            evidence, process_name=process.name, base_process=process,
+            change_instructions=instructions, source_text=document["text"])
+        # Record which parts were changed by this instruction, independent of model citations.
+        for old_items, new_items in ((process.elements, revised.elements), (process.relations, revised.relations)):
+            old = {item.id: item for item in old_items}
+            for item in new_items:
+                if item != old.get(item.id) and evidence_id not in item.evidence_refs:
+                    item.evidence_refs.append(evidence_id)
+        self.store.save("ir", revised, meta=self._meta())
+        return evidence, revised
+
     def ground_terminology(self) -> list:
         process = Process.model_validate(self.store.require("ir"))
         annotations = self.resolver.annotate_process(process)

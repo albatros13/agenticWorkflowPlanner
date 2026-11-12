@@ -23,7 +23,7 @@ from agents.text_to_bpmn.pipeline.llm.base import LLMError, LLMProvider
 
 from .checks import Report, check_spec
 from .convert import program_to_spec
-from .prompts import SPEC_SCHEMA, SYSTEM, TASK_DRAFT, TASK_REPAIR, draft_prompt, repair_prompt
+from .prompts import SPEC_SCHEMA, SYSTEM, TASK_DRAFT, TASK_REPAIR, TASK_REVISE, draft_prompt, repair_prompt, revision_prompt
 from .reference import reference_spec
 from .render import render_files
 from .spec import EflintSpec
@@ -141,12 +141,15 @@ class EflintGenerator:
         domain_context: str = "",
         base_spec: EflintSpec | None = None,
         scenarios: bool = True,
+        change_instructions: str = "",
+        previous_instructions: list[str] | None = None,
     ) -> GenerationResult:
         if not text or not text.strip():
             raise ValueError("text is required")
-        if len(text) > MAX_INPUT_CHARS:
+        input_chars = len(text) + len(change_instructions) + sum(map(len, previous_instructions or []))
+        if input_chars > MAX_INPUT_CHARS:
             raise ValueError(
-                f"text is {len(text)} characters (limit {MAX_INPUT_CHARS}); select the relevant "
+                f"text and instructions are {input_chars} characters (limit {MAX_INPUT_CHARS}); select the relevant "
                 f"articles and generate them separately (pass the result as base_spec to extend)"
             )
         notes: list[str] = []
@@ -155,15 +158,18 @@ class EflintGenerator:
             text, reference=reference_spec() if self.use_reference else None, base=base_spec,
             domain_context=domain_context, title=title, frame_hints=hints, scenarios=scenarios,
         )
-        spec = self._call(TASK_DRAFT, prompt, scenarios=scenarios)
-        report = check_spec(spec, source_text=text)
+        revision = revision_prompt(change_instructions, previous_instructions or []) if change_instructions else ""
+        instruction_text = "\n".join([*(previous_instructions or []), change_instructions])
+        spec = self._call(TASK_REVISE if revision else TASK_DRAFT, prompt + revision, scenarios=scenarios)
+        report = check_spec(spec, source_text=text, instruction_text=instruction_text)
         history = [{"round": 0, **report.summary()}]
         rounds = 0
         while report.errors and rounds < self.max_repair_rounds:
             rounds += 1
             log.info("eflint repair round %d: %d error(s)", rounds, len(report.errors))
-            candidate = self._call(TASK_REPAIR, repair_prompt(text, spec, report), scenarios=scenarios)
-            cand_report = check_spec(candidate, source_text=text)
+            candidate = self._call(TASK_REPAIR, repair_prompt(text, spec, report, domain_context=domain_context) + revision,
+                                   scenarios=scenarios)
+            cand_report = check_spec(candidate, source_text=text, instruction_text=instruction_text)
             history.append({"round": rounds, **cand_report.summary()})
             if len(cand_report.errors) <= len(report.errors):  # never accept a worse repair
                 spec, report = candidate, cand_report

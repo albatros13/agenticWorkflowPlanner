@@ -44,10 +44,14 @@ UNKNOWN = "unknown"
 
 # What the coordinator answers itself, whichever agents are registered.
 BUILTIN_INTENTS = [
+    "check_eflint_properties", "accept_eflint_properties",
+    "propose_qualification", "repair_qualification", "validate_qualification", "show_qualification",
     NEW_PROJECT, OPEN_PROJECT, LIST_PROJECTS, FIND_PROJECT, PROJECT_STATUS, REVISE_DESCRIPTION,
     DELETE_PROJECT, VERIFY_MODEL, LIST_CAPABILITIES, UNKNOWN,
 ]
 INTENTS = [
+    "propose_eflint_properties", "revise_eflint_properties", "show_eflint_properties", "validate_eflint_properties",
+    "propose_qualification", "repair_qualification", "validate_qualification", "show_qualification",
     *BUILTIN_INTENTS, ENGINEER_PROCESS, GENERATE_PETRI_NET, VERIFY_EFLINT, GENERATE_EFLINT,
     VALIDATE_EFLINT, UPLOAD_DOCUMENT, FIND_DOCUMENTS, VECTORIZE_DOCUMENT, LIST_VECTORIZED,
     SEARCH_VECTORS,
@@ -157,6 +161,25 @@ def clean_document_ref(ref: str) -> str:
 _MAX_COMMAND_WORDS = 20
 _LEAD = (r"^\W*(?:(?:please|pls|kindly|hi|hey|ok|okay|now|then|can\s+you|could\s+you|would\s+you|will\s+you|"
          r"i\s+want\s+to|i'd\s+like\s+to|i\s+would\s+like\s+to|i\s+need\s+to|let's|lets|help\s+me(?:\s+to)?)[\s,]+)*")
+_EDIT = re.compile(
+    _LEAD + r"(?:change|update|edit|revise|modify)\s+(?:(?:the|this|my|our|current|existing|generated)\s+)*"
+    r"(?P<kind>e-?flint(?!\s+(?:properties|property|analysis|verification)\b)(?:\s+specification)?|"
+    r"bpmn(?:\s+(?:model|diagram))?|qualification\s+rules)\b"
+    r"(?P<instructions>.*)$", re.IGNORECASE | re.DOTALL)
+
+
+def classify_edit(text: str) -> IntentResult | None:
+    match = _EDIT.match(text)
+    if not match:
+        return None
+    kind = match['kind'].lower()
+    intent = (GENERATE_EFLINT if re.match(r'e-?flint', kind) else
+              ENGINEER_PROCESS if kind.startswith('bpmn') else 'repair_qualification')
+    return IntentResult(intent=intent, confidence=1.0,
+                        slots={"revision": True,
+                               "change_instructions": match['instructions'].lstrip(" \n\t:.,;!?").strip()})
+
+
 _DOC = r"(?:documents?|docs?|regulations?|regulatory|legislation|laws?|policy|policies|directives?|gdpr)"
 _SKIP = r"(?:(?!projects?\b)[\w'-]+\s+){0,4}?"  # "my project documents" is about projects
 _RE = re.IGNORECASE
@@ -294,11 +317,22 @@ class HeuristicIntentClassifier(IntentClassifier):
 
     def classify(self, text: str, *, context: dict | None = None) -> IntentResult:
         slots: dict = {}
+        property_request = re.search(r"\b(?:property|properties|ltl)\b", text, re.I) or (
+            _VERIFY.search(text) and re.search(r"\b(?:always|never|eventually)\b", text, re.I))
+        composed = re.search(r"\b(?:process|bpmn|petri|pnml|qualification)\b", text, re.I)
+        if property_request and not composed and (
+                re.search(r"\be-?flint\b", text, re.I) or "eflint" in ((context or {}).get("attachments") or [])):
+            return IntentResult(intent="propose_eflint_properties", confidence=0.8)
+        edit = classify_edit(text)
+        if edit is not None:
+            return edit
         head = text.partition(":")[0]
         # Project/verification commands are short. A long message is a process description even
         # when it happens to contain "list", "status", "delete", "verify", ...
         command = len(head.split()) <= _MAX_COMMAND_WORDS
 
+        if re.search(r"\b(propose|suggest|draft)\b.*\bqualification\b", head, re.I):
+            return IntentResult(intent="propose_qualification", confidence=0.8)
         if _CAPABILITIES.search(head):
             return IntentResult(intent=LIST_CAPABILITIES, confidence=0.8)
         for intent, pattern in self._named.items():
@@ -384,6 +418,9 @@ _STATUS = re.compile(_LEAD + r"(?:(?:what(?:'s|\s+is)\s+the\s+|show\s+(?:the\s+|
 _SYSTEM_HEADER = (
     "You are the intent router for an agentic workflow planner. Classify the user's message into "
     "exactly one intent and extract any relevant slots. Do not answer the request; only classify. "
+    "For a request to change an existing eFLINT, BPMN or qualification artifact, use generate_eflint, "
+    "engineer_process or repair_qualification respectively and set revision=true. "
+    "Do not confuse editing an artifact with revising the project description. "
     "A long description of how a process runs is engineer_process even if it mentions documents, "
     "regulations or searching. The intents:"
 )
@@ -391,6 +428,17 @@ _SYSTEM_HEADER = (
 # Routing guidance for the intents the coordinator knows. An intent of a newly registered agent has
 # no entry here: it is described to the router by its agent's manifest, so it needs no code change.
 _GUIDANCE = {
+    "revise_eflint_properties": "Revise a saved property proposal using an explicit proposal ID and feedback; requires renewed review.",
+    "show_eflint_properties": "Display a saved property proposal and its LTL without calling AI.",
+    "validate_eflint_properties": "Compile a saved property proposal against its specification, without solving or AI calls.",
+    "accept_eflint_properties": "Accept an explicitly identified reviewed property proposal and run its check; use the explicit acceptance command.",
+    "propose_eflint_properties": "Translate natural-language temporal properties into LTL for review against the eFLINT specification alone. Includes requests to check that something always, never or eventually holds in eFLINT. This requires no process or qualification rules. New properties must be proposed before checking.",
+    "check_eflint_properties": "Rerun an already accepted standalone eFLINT property set; new requirements must use propose_eflint_properties.",
+
+    "propose_qualification": "propose or suggest rules connecting the project's Petri net to its eFLINT specification; this does not activate or verify rules.",
+    "repair_qualification": "revise qualification rules with feedback; set revision=true to edit the current project's rules. A specific proposal can also be repaired with its explicit command and ID.",
+    "validate_qualification": "compile a qualification proposal without an AI call.",
+    "show_qualification": "display a saved qualification proposal.",
     NEW_PROJECT: "start a new project.",
     OPEN_PROJECT: "open or resume a project.",
     LIST_PROJECTS: "list the user's projects (not documents).",
@@ -437,6 +485,7 @@ def _schema(intents: list[str]) -> dict:
             "process_description": {"type": "string"},
             "query": {"type": "string"},
             "semantics_changed": {"type": "boolean"},
+            "revision": {"type": "boolean"},
             "max_states": {"type": "integer", "minimum": 0},
             "document_ref": {"type": "string"},
             "title": {"type": "string"},

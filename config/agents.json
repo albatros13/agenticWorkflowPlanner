@@ -5,7 +5,9 @@
       "name": "text_to_bpmn",
       "description": "Guideline/NL text -> validated BPMN 2.0 (+DMN). Wraps the staged text_to_bpmn pipeline.",
       "transport": "in_process",
-      "intents": ["engineer_process"],
+      "intents": [
+        "engineer_process"
+      ],
       "base_url": null,
       "timeout_s": 300
     },
@@ -13,7 +15,13 @@
       "name": "regulatory_docs",
       "description": "Upload/find regulatory documents and vectorize a selected one into Qdrant (profiles in config/vectorization.json).",
       "transport": "in_process",
-      "intents": ["upload_document", "find_documents", "vectorize_document", "list_vectorized", "search_vectors"],
+      "intents": [
+        "upload_document",
+        "find_documents",
+        "vectorize_document",
+        "list_vectorized",
+        "search_vectors"
+      ],
       "base_url": null,
       "timeout_s": 300
     },
@@ -21,7 +29,9 @@
       "name": "petri_net_generator",
       "description": "BPMN 2.0 XML / text_to_bpmn IR / NL text -> ordinary workflow Petri net (PNML) with structural + soundness validation.",
       "transport": "in_process",
-      "intents": ["generate_petri_net"],
+      "intents": [
+        "generate_petri_net"
+      ],
       "base_url": null,
       "timeout_s": 120
     },
@@ -29,7 +39,10 @@
       "name": "text_to_eflint",
       "description": "Regulatory text -> executable eFLINT specification (facts, duties, acts, scenarios), LLM-drafted then parsed, type-checked, grounded and scenario-tested with a repair loop.",
       "transport": "in_process",
-      "intents": ["generate_eflint", "validate_eflint"],
+      "intents": [
+        "generate_eflint",
+        "validate_eflint"
+      ],
       "base_url": null,
       "timeout_s": 600
     },
@@ -37,9 +50,37 @@
       "name": "eflint_verifier",
       "description": "Verify a Petri-net process against an eFLINT specification (qualification rules + bounded model/compliance checking). In-process wrapper around the external eflint-model-checking webservice (EFLINT_VERIFIER_URL, default http://127.0.0.1:8100).",
       "transport": "in_process",
-      "intents": ["verify_eflint"],
+      "intents": [
+        "verify_eflint"
+      ],
       "base_url": null,
       "timeout_s": 600
+    },
+    {
+      "name": "qualification_proposer",
+      "description": "Propose, repair and validate qualification rules for human review.",
+      "transport": "in_process",
+      "intents": [
+        "propose_qualification",
+        "repair_qualification",
+        "validate_qualification",
+        "show_qualification"
+      ],
+      "base_url": null,
+      "timeout_s": 300
+    },
+    {
+      "name": "eflint_property_author",
+      "description": "Draft, review and validate standalone eFLINT temporal properties from natural language.",
+      "transport": "in_process",
+      "intents": [
+        "propose_eflint_properties",
+        "revise_eflint_properties",
+        "show_eflint_properties",
+        "validate_eflint_properties"
+      ],
+      "base_url": null,
+      "timeout_s": 300
     }
   ]
 }

@@ -24,6 +24,10 @@ PETRI_NET_TEXT = "model.pn"
 EFLINT = "spec.eflint"
 QUALIFICATION = "rules.qr"
 ANALYSIS = "checks.analysis"
+PROPERTIES_LTL = "properties.ltl"
+PROPERTIES_ACCEPTED = "properties-accepted.json"
+PROPERTIES_RESULT = "properties-result.json"
+QUALIFICATION_STALE = "qualification-stale.txt"
 
 
 class ModelHandoff:
@@ -50,6 +54,18 @@ class ModelHandoff:
 
     def discard(self, project_id: str, filename: str) -> None:
         self._path(project_id, filename).unlink(missing_ok=True)
+
+    def snapshot(self, project_id: str) -> tuple:
+        return tuple(self.load(project_id, name) for name in
+                     (BPMN, PNML, PETRI_NET_TEXT, EFLINT, QUALIFICATION, ANALYSIS, QUALIFICATION_STALE))
+
+    def invalidate_after_edit(self, project_id: str, filename: str) -> None:
+        if filename == BPMN:
+            self.discard(project_id, PNML)
+            self.discard(project_id, PETRI_NET_TEXT)
+        if self.load(project_id, QUALIFICATION):
+            self.save(project_id, QUALIFICATION_STALE,
+                      f"{filename} changed; reassess qualification rules before verification.")
 
     def save_bpmn(self, project_id: str, bpmn_xml: str) -> None:
         self.save(project_id, BPMN, bpmn_xml)

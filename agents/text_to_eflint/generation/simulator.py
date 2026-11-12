@@ -8,16 +8,18 @@ constructs the generator uses:
 * a fact/duty instance holds if it was postulated (``+f(..)``) or created by an act, and not
   since terminated; a composite fact with ``Holds when`` additionally holds whenever its
   condition holds (derivation);
-* an atomic (``String``/``Int``) fact with ``Holds when`` cannot be enumerated, so the condition
+* an open atomic (``String``/``Int``) fact with ``Holds when`` cannot be enumerated, so the condition
   acts as a guard on postulated instances only (this reproduces the reference spec, where
   ``primary-controller`` holds for the postulated company only);
+* finite literal domains (``Employee`` or ``Active, Expired``) restrict valid values and can
+  derive instances with ``Holds when``; listing domain values does not postulate their facts;
 * an act instance is *enabled* when its typed arguments hold and its ``Holds when`` /
   ``Conditioned by`` hold; performing a disabled act is reported but its effects still apply,
   as in eFLINT;
 * a duty is *violated* when it holds and its ``Violated when`` holds;
 * ``f()`` fills every argument from the same-named variable in scope; a variable ``controller2``
-  or ``controller'`` has type ``controller``; ``Exists``/``Forall`` range over the instances that
-  currently hold.
+  or ``controller'`` has type ``controller``; ``Exists``/``Forall`` range over finite domain
+  values, or the instances that currently hold for other types.
 
 The official interpreter remains the authority — differences are possible outside this subset.
 """
@@ -31,7 +33,7 @@ from itertools import product
 from typing import Union
 
 from .spec import ATOMIC_BASES
-from .syntax import App, BinOp, Cmp, Decl, Expr, Lit, Not, Quant, Var, Wrap
+from .syntax import App, BinOp, Cmp, Decl, Expr, Lit, Not, Quant, Var, Wrap, literal_domain
 
 Prim = Union[str, int, bool]
 
@@ -73,8 +75,14 @@ class TypeInfo:
         return self.decl.kind
 
     @property
+    def domain_values(self) -> tuple[str | int, ...] | None:
+        return literal_domain(self.decl.identified_by) if self.kind == "Fact" else None
+
+    @property
     def base(self) -> str | None:
         """``String``/``Int`` for atomic facts, else None."""
+        if self.domain_values is not None:
+            return "String" if isinstance(self.domain_values[0], str) else "Int"
         ib = self.decl.identified_by
         return ib[0] if self.kind == "Fact" and len(ib) == 1 and ib[0] in ATOMIC_BASES else None
 
@@ -83,8 +91,9 @@ def build_types(decls: list[Decl]) -> dict[str, TypeInfo]:
     types: dict[str, TypeInfo] = {}
     for d in decls:
         if d.kind == "Fact":
-            if len(d.identified_by) == 1 and d.identified_by[0] in ATOMIC_BASES:
-                params = [(d.name, d.identified_by[0])]
+            base = TypeInfo(d, []).base
+            if base is not None:
+                params = [(d.name, base)]
             else:
                 params = [(v, type_of_var(v)) for v in d.identified_by]
         elif d.kind == "Act":
@@ -128,10 +137,16 @@ class Simulator:
         if info is None:
             raise EvalError(f"unknown type {type_name!r}")
         if info.base is not None:
-            return self._coerce(v, info.base)
+            value = self._coerce(v, info.base)
+            self._check_domain(info, value)
+            return value
         if isinstance(v, Inst) and v.type == type_name:
             return v
         raise EvalError(f"expected an instance of {type_name}, got {v}")
+
+    def _check_domain(self, info: TypeInfo, value) -> None:
+        if info.domain_values is not None and value not in info.domain_values:
+            raise EvalError(f"{value!r} is outside the domain of {info.decl.name}: {info.domain_values!r}")
 
     def construct(self, app: App, env: dict) -> Inst:
         info = self.types.get(app.name)
@@ -147,7 +162,10 @@ class Simulator:
             if len(app.args) != len(info.params):
                 raise EvalError(f"{app.name} takes {len(info.params)} argument(s), got {len(app.args)}")
             vals = [self.eval(a, env) for a in app.args]
-        return Inst(app.name, tuple(self._coerce(v, t) for v, (_, t) in zip(vals, info.params, strict=True)))
+        args = tuple(self._coerce(v, t) for v, (_, t) in zip(vals, info.params, strict=True))
+        if info.domain_values is not None:
+            self._check_domain(info, args[0])
+        return Inst(app.name, args)
 
     def bind(self, inst: Inst) -> dict:
         return {var: val for (var, _), val in zip(self.types[inst.type].params, inst.args)}
@@ -164,7 +182,7 @@ class Simulator:
             return inst in self.state
         self._stack.add(inst)
         try:
-            if info.base is not None:  # guard on postulated instances (domain not enumerable)
+            if info.base is not None and info.domain_values is None:  # infinite domain: guard only
                 return inst in self.state and self.truth(self.eval(cond, self.bind(inst)))
             return inst in self.state or self.truth(self.eval(cond, self.bind(inst)))
         finally:
@@ -201,6 +219,8 @@ class Simulator:
         info = self.types.get(type_name)
         if info is None or type_name in ATOMIC_BASES:
             raise EvalError(f"cannot quantify over {type_name!r}")
+        if info.domain_values is not None:
+            return list(info.domain_values)
         insts = sorted((i for i in self.state if i.type == type_name and self.holds(i)), key=str)
         return [i.args[0] for i in insts] if info.base is not None else insts
 

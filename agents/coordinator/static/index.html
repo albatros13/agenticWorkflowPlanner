@@ -67,6 +67,12 @@
   .diagram-wrap .bar { display:flex; justify-content:space-between; align-items:center; padding:6px 10px; background:#f8fafc; border-bottom:1px solid var(--line); }
   .diagram-wrap .bar button { background:#f1f5f9; color:#334155; font-size:11px; padding:4px 9px; }
   .canvas { height:320px; }
+  .property-panel { white-space:normal; min-width:0; }
+  .property-panel .bar { gap:12px; flex-wrap:wrap; }
+  .property-body { padding:12px; }
+  .property-body p { margin:0 0 10px; }
+  .property-error { margin-bottom:12px; padding:10px; border:1px solid #fca5a5; border-radius:6px; background:#fef2f2; color:#991b1b; white-space:pre-wrap; }
+  .property-code { margin:8px 0 0; padding:12px; background:#f8fafc; border:1px solid var(--line); border-radius:6px; white-space:pre-wrap; overflow-wrap:anywhere; font:12px/1.6 ui-monospace,monospace; }
 
   .suggests { display:flex; gap:6px; flex-wrap:wrap; margin-top:8px; }
   .suggests .chip { cursor:pointer; background:#fffbeb; border-color:#fde68a; }
@@ -272,6 +278,7 @@ function handleResponse(data) {
   const out = data.agent_result && data.agent_result.output;
   if (out && out.bpmn_xml) renderDiagram(bubble, out);
   if (out && out.pnml) renderPetriNet(bubble, out);
+  if (out && (typeof out.ltl === 'string' || out.property_proposal_id)) renderProperties(bubble, out, data.agent_result);
   if (out && out.files && out.files['spec.eflint']) renderEflint(bubble, out);
 
   loadProjects();
@@ -355,6 +362,71 @@ function renderEflint(bubble, out) {
     const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
     a.download = (activeProjectName || 'specification') + '.eflint'; a.click();
   };
+}
+
+function renderProperties(bubble, out, result = {}) {
+  const wrap = document.createElement('div');
+  wrap.className = 'diagram-wrap property-panel';
+  const bar = document.createElement('div'); bar.className = 'bar';
+  const checking = out.operation === 'model-check';
+  const validation = out.validation || {};
+  const error = result.error || (validation.valid === false ? validation.error || 'Compilation validation failed.' : '');
+  const status = document.createElement('span');
+  status.className = 'badge ' + (error || (checking && out.verdict === 'failed') ? 'b-bad' :
+    out.outdated || (checking && out.verdict !== 'passed') ? 'b-info' : validation.valid || out.verdict === 'passed' ? 'b-ok' : 'b-info');
+  status.textContent = error ? (checking ? 'Check could not complete' : 'Property checking blocked') :
+    out.outdated ? 'Outdated result — specification changed' :
+    checking ? ({passed:'Holds within bound', failed:'Counterexample found'}[out.verdict] || 'Inconclusive') :
+    validation.valid ? 'Compilation passed — not checked yet' : 'Not validated';
+  bar.appendChild(status);
+  const button = document.createElement('button'); button.textContent = 'Download .ltl';
+  button.disabled = !out.ltl;
+  button.onclick = () => {
+    const url = URL.createObjectURL(new Blob([out.ltl], {type:'text/plain;charset=utf-8'}));
+    const a = document.createElement('a'); a.href = url; a.download = 'properties.ltl'; a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
+  bar.appendChild(button); wrap.appendChild(bar);
+  const body = document.createElement('div'); body.className = 'property-body';
+  if (error) {
+    const alert = document.createElement('div'); alert.className = 'property-error';
+    alert.setAttribute('role', 'alert');
+    alert.textContent = (checking ? 'Property checking failed.\n' : 'This property has not been checked.\n') + error;
+    body.appendChild(alert);
+  }
+  const properties = (out.draft && out.draft.properties) || out.property_review || [];
+  for (const prop of properties) {
+    const title = document.createElement('p');
+    const name = document.createElement('strong'); name.textContent = prop.id + ': ';
+    title.appendChild(name); title.appendChild(document.createTextNode(prop.requirement || ''));
+    body.appendChild(title);
+    if (prop.interpretation) {
+      const interpretation = document.createElement('p'); interpretation.textContent = prop.interpretation;
+      body.appendChild(interpretation);
+    }
+  }
+  const bound = out.property_bound ?? out.inputs?.options?.max_states;
+  if (bound != null) {
+    const context = document.createElement('p'); context.textContent = `Bound: ${bound} additional transitions.`;
+    body.appendChild(context);
+  }
+  if (checking && out.properties && out.properties.length) {
+    const outcomes = document.createElement('ul');
+    for (const prop of out.properties) {
+      const item = document.createElement('li');
+      const label = {no_counterexample_within_bound:'Holds within bound', counterexample:'Counterexample found'}[prop.outcome] || prop.outcome;
+      item.textContent = `${prop.id}: ${label}`; outcomes.appendChild(item);
+    }
+    body.appendChild(outcomes);
+  }
+  const label = document.createElement('strong');
+  label.textContent = checking ? 'Property submitted for checking (LTL)' : 'Property to check (LTL)';
+  body.appendChild(label);
+  const code = document.createElement('pre'); code.className = 'property-code';
+  code.textContent = out.ltl || 'No executable formula was generated. Resolve the validation error and validate or revise this proposal.';
+  body.appendChild(code);
+  wrap.appendChild(body); bubble.appendChild(wrap);
+  $('#log').scrollTop = $('#log').scrollHeight;
 }
 
 // ---- Wiring ---------------------------------------------------------------

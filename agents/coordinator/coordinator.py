@@ -17,12 +17,15 @@ analysis, PNML/.pn Petri net).
 from __future__ import annotations
 
 import re
+import json
 import uuid
 
 from pydantic import BaseModel, Field
 
 from agents.contract import AgentRequest, AgentResult, AgentRegistry
 from agents.contract.models import JobStatus
+from agents.qualification_proposer.coordinator import QualificationCommands
+from agents.eflint_property_author.coordinator import PropertyCommands
 from agents.eflint_verifier.pnml import normalize_pnml, pn_transitions
 
 from .cache.base import SemanticProjectCache, SimilarProject
@@ -56,7 +59,8 @@ def _engineer_action(state: str) -> str | None:
     return None  # VERIFIED / IMPLEMENTATION_GENERATED / ... : engineering is gated off
 
 
-class Coordinator:
+
+class Coordinator(PropertyCommands, QualificationCommands):
     def __init__(
         self,
         *,
@@ -80,6 +84,12 @@ class Coordinator:
     def handle_message(
         self, user_id: str, text: str, *, project_id: str | None = None
     ) -> CoordinatorResponse:
+        properties = self._property_command(user_id, text, project_id)
+        if properties is not None:
+            return properties
+        qualification = self._qualification_command(user_id, text, project_id)
+        if qualification is not None:
+            return qualification
         prose, bpmn_xml = I.extract_bpmn_xml(text)
         prose, attachments = I.extract_attachments(prose)
         context = {"project_id": project_id}
@@ -87,9 +97,29 @@ class Coordinator:
             context["attachment"] = "a BPMN 2.0 XML model (removed from the message text)"
         if attachments:
             context["attachments"] = sorted(attachments)
-        result = self.classifier.classify(prose, context=context)
+        edit = I.classify_edit(text)
+        result = edit or self.classifier.classify(prose, context=context)
         intent, slots = result.intent, result.slots
         pid = project_id or slots.get("project_id")
+        if intent == "propose_eflint_properties":
+            command = "Propose eFLINT properties: " + prose
+            if attachments.get("eflint"):
+                command += "\n```eflint\n" + attachments["eflint"] + "\n```"
+            return self._property_command(user_id, command, pid)
+        if intent.endswith("_eflint_properties"):
+            return self._reply(self._load(user_id, pid), intent, needs_input=True,
+                reply="Use: Propose eFLINT properties: <requirements>, or Show / Revise / Validate / Accept eFLINT properties <id>, or Check eFLINT properties to rerun an accepted set.")
+        if slots.get("revision") and intent in (I.GENERATE_EFLINT, I.ENGINEER_PROCESS, "repair_qualification"):
+            return self._edit_artifact(user_id, pid, intent, slots["change_instructions"] if edit else text)
+        if intent == "propose_qualification":
+            source = attachments.get("document", "")
+            command = "Propose qualification rules."
+            if source:
+                command += "\n```regulation\n" + source + "\n```"
+            return self._qualification_command(user_id, command, pid)
+        if intent in ("repair_qualification", "validate_qualification", "show_qualification"):
+            return CoordinatorResponse(intent=intent, needs_input=True,
+                reply="Use: Show / Repair / Validate qualification proposal <id>; add : clarification for repair.")
 
         if intent == I.LIST_PROJECTS:
             return self._list(user_id)
@@ -147,6 +177,83 @@ class Coordinator:
             self.handoff.remove(project.id)
 
     # --- intent handlers -------------------------------------------------------
+    def _edit_artifact(self, user_id: str, pid: str | None, intent: str, instructions: str) -> CoordinatorResponse:
+        project = self._load(user_id, pid)
+        if project is None:
+            return self._no_project(intent)
+        if project.state == "RETIRED":
+            return self._refused(project, intent, "Cannot edit artifacts in a retired project.")
+        if not self.machine.can(project.state, "reviseDescription"):
+            return self._refused(project, intent, "Artifact edits are not allowed in this project state.")
+        if not instructions.strip():
+            return self._refused(project, intent, "Describe the change you want to make.")
+        if not self.handoff:
+            return self._refused(project, intent, "Shared artifact storage is unavailable.")
+        if intent == "repair_qualification":
+            return self._edit_qualification(project, instructions)
+        filename = H.EFLINT if intent == I.GENERATE_EFLINT else H.BPMN
+        current = self.handoff.load(project.id, filename)
+        if not current:
+            return self._refused(project, intent, f"This project has no {filename} to edit. Generate it first.")
+        snapshot = self.handoff.snapshot(project.id)
+        result = self._invoke(intent, {"current_artifact": current, "run_ids": project.runs,
+                                       "change_instructions": instructions}, project)
+        if result is None:
+            return self._refused(project, intent, "The artifact's agent is unavailable.")
+        # A slow agent must not overwrite edits, history or lifecycle changes made while it ran.
+        latest = self._load(user_id, pid)
+        if latest is None:
+            return self._no_project(intent)
+        if (self.handoff.snapshot(project.id) != snapshot or latest.description != project.description
+                or latest.state != project.state):
+            self._record(latest, intent, result, "Edit not applied: project changed during generation")
+            return self._reply(latest, intent, agent_result=result, needs_input=True,
+                               reply="The project changed while this edit was running. Retry against the current artifact.")
+        project = latest
+        out = result.output
+        content = (out.get("files") or {}).get("spec.eflint") if filename == H.EFLINT else out.get("bpmn_xml")
+        valid = result.ok and out.get("status") == "succeeded" and bool(content)
+        if not valid:
+            self._record(project, intent, result, "Artifact edit needs review", record_failed_run=True)
+            checks = out.get("validation") or {}
+            details = (result.error or "; ".join(out.get("uncertainties", [])) or _top_errors(out)
+                       or "; ".join(checks.get("bpmn_errors", []) + checks.get("connectivity_errors", []))
+                       or "Review the returned validation findings.")
+            return self._reply(project, intent, agent_result=result, needs_input=True,
+                               reply=f"The edit could not be applied. The current artifact is unchanged. {details}")
+        self.handoff.save(project.id, filename, content)
+        self.handoff.invalidate_after_edit(project.id, filename)
+        self._apply(project, intent, "reviseDescription", semantics_changed=True,
+                    agent=result.agent, summary=f"Edited {filename}: {instructions}")
+        self._record(project, intent, result, f"Saved edited {filename}")
+        return self._reply(project, intent, agent_result=result,
+                           reply=f"Updated {filename} and passed its generation checks. Previous verification is outdated. "
+                                 "Reassess existing qualification rules before verifying again.")
+
+    def _edit_qualification(self, project: Project, instructions: str) -> CoordinatorResponse:
+        """Use the accepted proposal, or the most recent draft when no rules are active."""
+        intent = "repair_qualification"
+        rules = self.handoff.load(project.id, H.QUALIFICATION)
+        accepted = json.loads(self.handoff.load(project.id, "qualification-accepted.json") or "null")
+        proposal_id = None
+        if rules and accepted:
+            proposal_id = accepted.get("proposal_id")
+            from agents.qualification_proposer.agent import fingerprint
+            if fingerprint(rules) != accepted.get("rules_fingerprint"):
+                proposal_id = None
+        elif not rules:
+            for entry in reversed(project.history):
+                if entry.agent == "qualification_proposer" and entry.summary.startswith("Qualification proposal "):
+                    candidate = entry.summary.removeprefix("Qualification proposal ")
+                    if candidate in project.runs:
+                        proposal_id = candidate
+                        break
+        if not proposal_id:
+            return self._refused(project, intent, "No saved proposal matches the current qualification rules. "
+                                 "Propose qualification rules first, or use Repair qualification proposal <id>: <instructions>.")
+        return self._qualification_command(project.user_id,
+                                          f"Repair qualification proposal {proposal_id}: {instructions}", project.id)
+
     def _list(self, user_id: str) -> CoordinatorResponse:
         refs = self.store.list(user_id)
         names = ", ".join(f"{r.name} [{r.state}]" for r in refs) or "none yet"
@@ -374,6 +481,9 @@ class Coordinator:
                     store.save(project.id, filename, attachments[kind])
                     if kind in ("pnml", "pn"):  # one physical model per project
                         store.discard(project.id, H.PETRI_NET_TEXT if kind == "pnml" else H.PNML)
+                    if kind == "qualification":
+                        store.discard(project.id, "qualification-accepted.json")
+                        store.discard(project.id, H.QUALIFICATION_STALE)
 
         def pick(kind: str) -> tuple[str | None, str]:
             if attachments.get(kind):
@@ -414,17 +524,33 @@ class Coordinator:
                                               ("an eFLINT specification", eflint),
                                               ("qualification rules", rules)) if not value]
         if missing:
+            pending = self._pending_qualification_reply(project) if not rules and physical and eflint else None
             return self._reply(project, intent, needs_input=True,
-                               reply=self._missing_inputs_reply(missing, physical, eflint))
+                               reply=pending or self._missing_inputs_reply(missing, physical, eflint))
 
+        if not attachments.get("qualification") and self._qualification_stale(project):
+            return self._reply(project, intent, needs_input=True,
+                               reply="Accepted qualification rules are stale; propose and accept new rules, or supply fresh manual rules.")
         payload = {"physical": physical, "normative": {"language": "eflint", "source": eflint},
                    "qualification": rules}
         if analysis:
             payload["analysis"] = analysis
         if isinstance(slots.get("max_states"), int) and slots["max_states"] > 0:
             payload["options"] = {"max_states": slots["max_states"]}
+        snapshot = store.snapshot(project.id) if store else None
         result = self._invoke(intent, payload, project)
         out = result.output or {}
+
+        if project:
+            latest = self._load(user_id, project.id)
+            if latest is None:
+                return self._no_project(intent)
+            if ((store and store.snapshot(project.id) != snapshot) or latest.description != project.description
+                    or latest.state != project.state):
+                self._record(latest, intent, result, "Verification result is outdated: inputs changed")
+                return self._reply(latest, intent, agent_result=result, needs_input=True,
+                                   reply="The project changed during verification. This result applies to earlier inputs; verify again.")
+            project = latest
 
         if not result.ok:
             reply = f"The eFLINT verification could not be completed: {result.error}"

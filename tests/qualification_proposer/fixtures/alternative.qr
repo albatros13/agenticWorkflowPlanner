@@ -1,0 +1,95 @@
+Sequence 
+    dismissal-application
+Fluents
+Normative Fluents
+Qualify as
+    +employer("Employer"),
+    +employee("Employee"),
+    +request("Employer", "Employee"),
+    +intention-to-terminate-employment(request("Employer", "Employee")),
+    request-permission-in-writing("Employer", "UWV", request("Employer", "Employee")).
+
+
+Sequence 
+    perform-substantive-assessment,
+    complete
+Fluents
+Normative Fluents
+Qualify as
+    +request-complete(request("Employer", "Employee")).
+
+Sequence
+    request-additional-information
+Fluents
+Normative Fluents
+Qualify as
+    request-supplementation("UWV", "Employer", request("Employer", "Employee")).
+
+Sequence
+    provide-additional-information,
+    perform-substantive-assessment,
+    complete
+Fluents
+Normative Fluents
+Qualify as
+    supplement-request("Employer", "UWV", request("Employer", "Employee")).
+
+
+
+Sequence
+    request-defence
+Fluents
+Normative Fluents
+Qualify as
+    invite-defence("UWV", "Employee", request("Employer", "Employee")).
+
+Sequence 
+    request-defence,
+    defence-received-no,
+    fourteen-day-deadline-expired
+Fluents
+Normative Fluents
+Qualify as
+    -request-period-status(request("Employer", "Employee"), "Defence", "Active"),
+    +request-period-status(request("Employer", "Employee"), "Defence", "Expired").
+
+Sequence
+    notify-no-defence
+Fluents
+Normative Fluents
+Qualify as
+    report-absence-of-defence("UWV", "Employee", request("Employer", "Employee")).
+
+
+Sequence
+    request-defence,
+    defence-received-yes
+Fluents
+Normative Fluents
+Qualify as
+    submit-defence("Employee", "UWV", request("Employer", "Employee")).
+
+Sequence 
+    draft-decision-document,
+    decision-document,
+    review-decision-document,
+    approved
+Fluents
+Normative Fluents
+Qualify as
+    decide("UWV", "Employer", request("Employer", "Employee")).
+
+Sequence
+    dispatch-decision-document
+Fluents
+    employer-decision-document = 1,
+    employee-decision-document = 1
+Normative Fluents
+    decision(request("Employer", "Employee"))
+Qualify as
+    issue-decision-in-writing(
+        "UWV",
+        "Employer",
+        "Employee",
+        request("Employer", "Employee")
+    ).

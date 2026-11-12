@@ -2,7 +2,7 @@
 
 Module files (each ``#require``-s the previous one, as upstream):
 
-* ``Ontology.eflint`` — atomic types (``Identified by String|Int``);
+* ``Ontology.eflint`` — atomic types (primitive or finite literal domains);
 * ``Norms.eflint`` — legal-condition / state facts, duties, acts;
 * ``Init.eflint`` — domain instances and initial state;
 * ``Scenario-<n>.eflint`` — one per scenario, ``?!Holds(..)`` for expected-false queries.
@@ -50,7 +50,8 @@ def _end(lines: list[str]) -> list[str]:
 
 def render_fact(f: FactDecl) -> list[str]:
     lines = _comment(f.source, f.explanation)
-    lines.append(f"Fact {f.name} Identified by {' * '.join(f.identified_by or ['String'])}")
+    separator = ", " if f.domain_values is not None else " * "
+    lines.append(f"Fact {f.name} Identified by {separator.join(f.identified_by or ['String'])}")
     if f.holds_when:
         lines += _condition("Holds when", f.holds_when)
     return _end(lines)

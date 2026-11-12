@@ -13,6 +13,8 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
+from .syntax import literal_domain
+
 ATOMIC_BASES = ("String", "Int")
 
 
@@ -39,12 +41,16 @@ class Grounded(BaseModel):
 
 class FactDecl(Grounded):
     name: str
-    identified_by: list[str] = Field(default_factory=lambda: ["String"])  # ["String"]/["Int"] or type names
+    identified_by: list[str] = Field(default_factory=lambda: ["String"])  # primitive, literal values, or component types
     holds_when: str | None = None
 
     @property
+    def domain_values(self) -> tuple[str | int, ...] | None:
+        return literal_domain(self.identified_by)
+
+    @property
     def atomic(self) -> bool:
-        return len(self.identified_by) == 1 and self.identified_by[0] in ATOMIC_BASES
+        return self.domain_values is not None or (len(self.identified_by) == 1 and self.identified_by[0] in ATOMIC_BASES)
 
 
 class ActDecl(Grounded):
