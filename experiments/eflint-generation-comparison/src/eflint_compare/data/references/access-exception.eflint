@@ -1,0 +1,13 @@
+Fact member Identified by String.
+Fact area Identified by String.
+Fact active Identified by member.
+Fact trained Identified by member.
+Fact escorted Identified by member * area.
+Fact suspended Identified by member.
+Fact entered Identified by member * area.
+
+Act enter
+    Actor member
+    Related to area
+    Holds when active(member) && (trained(member) || escorted(member, area)) && !suspended(member)
+    Creates entered().

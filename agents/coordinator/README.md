@@ -50,16 +50,23 @@ structured model and scenarios/evidence. Instructions are stored separately from
 source. New runs preserve earlier outputs. An imported artifact without matching generation
 context cannot yet be edited this way.
 
-Validated eFLINT/BPMN edits become active immediately; failed or ambiguous candidates leave the
-current output unchanged. Successful changes invalidate prior verification and mark existing
+Edits follow each artifact's generation policy: compiled BPMN becomes active even when
+uncertainty notes or validation diagnostics remain; eFLINT keeps its existing checks and
+automatic repair, and remaining errors prevent activation. Successful changes invalidate prior verification and mark existing
 qualification rules as stale. BPMN changes also discard the old derived Petri net, which can be
 generated again from the revised diagram. Reassess qualification rules before verification.
 
 Qualification edits repair the active accepted proposal, or the latest saved draft if no rules
-are active. They still require `Accept qualification proposal <id>`. To edit a particular draft,
-use the existing `Repair qualification proposal <id>: <instructions>` command. A proposal whose
+are active. Edits of active rules become active immediately, with diagnostics retained but no
+new acceptance step. Edits of drafts or older proposals stay drafts. To edit a particular proposal,
+use `Repair qualification proposal <id>: <instructions>`. A proposal whose
 model inputs changed must be proposed again. Manual rules without a saved proposal are not
 automatically converted into proposals.
+
+`Revise eFLINT properties <id>: <instructions>` likewise updates an active property set directly,
+without starting model checking. Questions or compilation diagnostics do not block this update;
+an empty or unrenderable result leaves the active set unchanged. Use `Check eFLINT properties`
+to run the updated set. Initial proposal acceptance requirements remain unchanged for both agents.
 
 The existing agent payloads accept `change_instructions`, `current_artifact`, and `run_ids` for
 eFLINT/BPMN editing over either transport. No additional service or artifact registry is needed.

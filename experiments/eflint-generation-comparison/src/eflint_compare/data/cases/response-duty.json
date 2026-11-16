@@ -1,0 +1,223 @@
+{
+  "id": "response-duty",
+  "title": "A response duty is triggered, breached and fulfilled",
+  "text": "An employee may submit a request to an employer if that request has not already been filed by that employee with that employer. Submission records the filing and creates a duty for the employer to respond to the employee for that request. The employer may answer a filed request if it has not been answered. Answering records an answer and terminates the duty. A duty is violated if its request deadline has passed and the request remains unanswered.",
+  "vocabulary": "Atomic facts: employee, employer, request, all String. State facts: filed(employee, employer, request); answered(employee, employer, request); deadline-passed(request). Duty respond: Holder employer, Claimant employee, Related to request. Act submit: Actor employee, Recipient employer, Related to request. Act answer: Actor employer, Recipient employee, Related to request. Deadlines are represented by externally asserted deadline-passed facts, not clock arithmetic.",
+  "initial_state": [
+    "employee(\"alice\")",
+    "employee(\"bob\")",
+    "employer(\"acme\")",
+    "request(\"r1\")",
+    "request(\"r2\")"
+  ],
+  "repair_scenarios": [
+    {
+      "name": "Submission creates a response duty",
+      "steps": [
+        {
+          "kind": "perform",
+          "term": "submit(\"alice\", \"acme\", \"r1\")"
+        },
+        {
+          "kind": "query",
+          "term": "respond(\"acme\", \"alice\", \"r1\")",
+          "query": "holds",
+          "expect": true
+        }
+      ]
+    },
+    {
+      "name": "Answer fulfils the duty",
+      "steps": [
+        {
+          "kind": "perform",
+          "term": "submit(\"alice\", \"acme\", \"r1\")"
+        },
+        {
+          "kind": "perform",
+          "term": "answer(\"acme\", \"alice\", \"r1\")"
+        },
+        {
+          "kind": "query",
+          "term": "answered(\"alice\", \"acme\", \"r1\")",
+          "query": "holds",
+          "expect": true
+        },
+        {
+          "kind": "query",
+          "term": "respond(\"acme\", \"alice\", \"r1\")",
+          "query": "holds",
+          "expect": false
+        }
+      ]
+    }
+  ],
+  "test_scenarios": [
+    {
+      "name": "Overdue duty is violated",
+      "steps": [
+        {
+          "kind": "perform",
+          "term": "submit(\"alice\", \"acme\", \"r1\")"
+        },
+        {
+          "kind": "assert",
+          "term": "deadline-passed(\"r1\")"
+        },
+        {
+          "kind": "query",
+          "term": "respond(\"acme\", \"alice\", \"r1\")",
+          "query": "violated",
+          "expect": true
+        }
+      ]
+    },
+    {
+      "name": "Pending duty is not yet violated",
+      "steps": [
+        {
+          "kind": "perform",
+          "term": "submit(\"alice\", \"acme\", \"r1\")"
+        },
+        {
+          "kind": "query",
+          "term": "respond(\"acme\", \"alice\", \"r1\")",
+          "query": "violated",
+          "expect": false
+        }
+      ]
+    },
+    {
+      "name": "Late answer ends the violation",
+      "steps": [
+        {
+          "kind": "perform",
+          "term": "submit(\"alice\", \"acme\", \"r1\")"
+        },
+        {
+          "kind": "assert",
+          "term": "deadline-passed(\"r1\")"
+        },
+        {
+          "kind": "perform",
+          "term": "answer(\"acme\", \"alice\", \"r1\")"
+        },
+        {
+          "kind": "query",
+          "term": "respond(\"acme\", \"alice\", \"r1\")",
+          "query": "violated",
+          "expect": false
+        },
+        {
+          "kind": "query",
+          "term": "answer(\"acme\", \"alice\", \"r1\")",
+          "query": "enabled",
+          "expect": false
+        }
+      ]
+    },
+    {
+      "name": "Request deadlines and duties remain separate",
+      "steps": [
+        {
+          "kind": "perform",
+          "term": "submit(\"alice\", \"acme\", \"r1\")"
+        },
+        {
+          "kind": "assert",
+          "term": "deadline-passed(\"r2\")"
+        },
+        {
+          "kind": "query",
+          "term": "respond(\"acme\", \"alice\", \"r1\")",
+          "query": "violated",
+          "expect": false
+        },
+        {
+          "kind": "query",
+          "term": "respond(\"acme\", \"bob\", \"r1\")",
+          "query": "holds",
+          "expect": false
+        },
+        {
+          "kind": "query",
+          "term": "answer(\"acme\", \"alice\", \"r2\")",
+          "query": "enabled",
+          "expect": false
+        },
+        {
+          "kind": "query",
+          "term": "submit(\"alice\", \"acme\", \"r1\")",
+          "query": "enabled",
+          "expect": false
+        }
+      ]
+    }
+  ],
+  "required_signatures": {
+    "employee": {
+      "kind": "facts",
+      "identified_by": [
+        "String"
+      ]
+    },
+    "employer": {
+      "kind": "facts",
+      "identified_by": [
+        "String"
+      ]
+    },
+    "request": {
+      "kind": "facts",
+      "identified_by": [
+        "String"
+      ]
+    },
+    "filed": {
+      "kind": "facts",
+      "identified_by": [
+        "employee",
+        "employer",
+        "request"
+      ]
+    },
+    "answered": {
+      "kind": "facts",
+      "identified_by": [
+        "employee",
+        "employer",
+        "request"
+      ]
+    },
+    "deadline-passed": {
+      "kind": "facts",
+      "identified_by": [
+        "request"
+      ]
+    },
+    "respond": {
+      "kind": "duties",
+      "holder": "employer",
+      "claimant": "employee",
+      "related_to": [
+        "request"
+      ]
+    },
+    "submit": {
+      "kind": "acts",
+      "actor": "employee",
+      "recipient": "employer",
+      "related_to": [
+        "request"
+      ]
+    },
+    "answer": {
+      "kind": "acts",
+      "actor": "employer",
+      "recipient": "employee",
+      "related_to": [
+        "request"
+      ]
+    }
+  }
+}

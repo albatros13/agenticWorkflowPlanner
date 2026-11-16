@@ -33,6 +33,7 @@ from .cache.noop import NoOpSemanticCache
 from . import handoff as H
 from .handoff import ModelHandoff
 from . import intent as I
+from .counterexamples import CounterexampleCommands
 from .intent import HeuristicIntentClassifier, IntentClassifier
 from .projects.models import HistoryEntry, Project, ProjectRef
 from .projects.store import ProjectNotFoundError, ProjectStore
@@ -60,7 +61,7 @@ def _engineer_action(state: str) -> str | None:
 
 
 
-class Coordinator(PropertyCommands, QualificationCommands):
+class Coordinator(PropertyCommands, QualificationCommands, CounterexampleCommands):
     def __init__(
         self,
         *,
@@ -212,11 +213,13 @@ class Coordinator(PropertyCommands, QualificationCommands):
         project = latest
         out = result.output
         content = (out.get("files") or {}).get("spec.eflint") if filename == H.EFLINT else out.get("bpmn_xml")
-        valid = result.ok and out.get("status") == "succeeded" and bool(content)
+        # Match each agent's initial generation policy: BPMN diagnostics are
+        # informational; eFLINT must finish its existing check/repair pipeline.
+        valid = result.ok and bool(content) and (filename == H.BPMN or out.get("status") == "succeeded")
         if not valid:
             self._record(project, intent, result, "Artifact edit needs review", record_failed_run=True)
             checks = out.get("validation") or {}
-            details = (result.error or "; ".join(out.get("uncertainties", [])) or _top_errors(out)
+            details = (result.error or _top_errors(out)
                        or "; ".join(checks.get("bpmn_errors", []) + checks.get("connectivity_errors", []))
                        or "Review the returned validation findings.")
             return self._reply(project, intent, agent_result=result, needs_input=True,
@@ -227,8 +230,7 @@ class Coordinator(PropertyCommands, QualificationCommands):
                     agent=result.agent, summary=f"Edited {filename}: {instructions}")
         self._record(project, intent, result, f"Saved edited {filename}")
         return self._reply(project, intent, agent_result=result,
-                           reply=f"Updated {filename} and passed its generation checks. Previous verification is outdated. "
-                                 "Reassess existing qualification rules before verifying again.")
+                           reply=f"Updated {filename}. Previous verification is outdated.")
 
     def _edit_qualification(self, project: Project, instructions: str) -> CoordinatorResponse:
         """Use the accepted proposal, or the most recent draft when no rules are active."""
@@ -535,9 +537,11 @@ class Coordinator(PropertyCommands, QualificationCommands):
                    "qualification": rules}
         if analysis:
             payload["analysis"] = analysis
-        if isinstance(slots.get("max_states"), int) and slots["max_states"] > 0:
-            payload["options"] = {"max_states": slots["max_states"]}
+        payload["options"] = {"verbose": True}
+        if isinstance(slots.get("max_states"), int) and slots["max_states"] >= 0:
+            payload["options"]["max_states"] = slots["max_states"]
         snapshot = store.snapshot(project.id) if store else None
+        advice_snapshot = self._counterexample_snapshot(project)
         result = self._invoke(intent, payload, project)
         out = result.output or {}
 
@@ -547,11 +551,14 @@ class Coordinator(PropertyCommands, QualificationCommands):
                 return self._no_project(intent)
             if ((store and store.snapshot(project.id) != snapshot) or latest.description != project.description
                     or latest.state != project.state):
+                out["outdated"] = True
+                self._remember_counterexample(latest, result, advice_snapshot)
                 self._record(latest, intent, result, "Verification result is outdated: inputs changed")
                 return self._reply(latest, intent, agent_result=result, needs_input=True,
                                    reply="The project changed during verification. This result applies to earlier inputs; verify again.")
             project = latest
 
+        self._remember_counterexample(project, result, advice_snapshot)
         if not result.ok:
             reply = f"The eFLINT verification could not be completed: {result.error}"
             summary = f"eFLINT verification error: {result.error}"

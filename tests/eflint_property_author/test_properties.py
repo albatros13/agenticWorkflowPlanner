@@ -118,8 +118,10 @@ def test_review_accept_check_stale_ownership_and_lifecycle(tmp_path):
     assert chat(c, 'Check eFLINT properties').agent_result.ok
     revised = chat(c, f'Revise eFLINT properties {proposal}: use bound 2')
     assert revised.agent_result.output['inputs']['options']['max_states'] == 2
-    assert json.loads(c.handoff.load('p', PROPERTIES_ACCEPTED))['proposal_id'] == proposal
-    assert 'not been accepted' in chat(c, 'Check eFLINT properties ' + revised.agent_result.artifacts_ref).reply
+    assert not revised.needs_input, revised.reply
+    assert json.loads(c.handoff.load('p', PROPERTIES_ACCEPTED))['proposal_id'] == revised.agent_result.artifacts_ref
+    assert c.handoff.load('p', PROPERTIES_RESULT) is None
+    assert chat(c, 'Check eFLINT properties ' + revised.agent_result.artifacts_ref).agent_result.ok
     c.handoff.save('p', 'spec.eflint', 'Fact different.')
     assert 'stale' in chat(c, 'Check eFLINT properties').reply
     assert 'Original requirements' in chat(c, 'Show eFLINT properties ' + proposal).reply
@@ -314,3 +316,117 @@ def test_check_failure_retains_exact_formula_and_diagnostic_for_display(tmp_path
     assert proposal.agent_result.output['ltl'] in result.reply
     assert result.agent_result.output['ltl'] == proposal.agent_result.output['ltl']
     assert result.agent_result.output['property_review'][0]['id'] == 'flag-remains'
+
+
+@pytest.mark.parametrize('diagnostic', ['questions', 'invalid', 'unavailable'])
+def test_active_property_edits_apply_and_check_without_acceptance(tmp_path, diagnostic):
+    c, author, verifier, _ = coordinator(tmp_path)
+    pid = chat(c, 'Propose eFLINT properties: Flag stays set').agent_result.artifacts_ref
+    assert not chat(c, 'Accept eFLINT properties ' + pid).needs_input
+    original = (author.root() / pid / 'proposal.json').read_bytes()
+    draft = copy.deepcopy(DRAFT)
+    draft['properties'][0]['formula']['op'] = 'Eventually'
+    draft['questions'] = ['Should this also hold at all earlier states?']
+    author.provider._queues.clear()
+    author.provider.register('eflint_property_draft', draft)
+    if diagnostic == 'invalid':
+        verifier.valid = False
+    elif diagnostic == 'unavailable':
+        saved_handle = verifier.handle
+        verifier.handle = lambda request: (_ for _ in ()).throw(ConnectionError('unavailable'))
+    calls = len(verifier.calls)
+    revised = chat(c, f'Revise eFLINT properties {pid}: eventually holds, bound 2')
+    assert not revised.needs_input, revised.reply
+    out = revised.agent_result.output
+    assert 'Eventually' in c.handoff.load('p', PROPERTIES_LTL)
+    assert json.loads(c.handoff.load('p', PROPERTIES_ACCEPTED))['proposal_id'] == out['id']
+    assert c.handoff.load('p', PROPERTIES_RESULT) is None
+    assert (author.root() / pid / 'proposal.json').read_bytes() == original
+    assert 'Question:' not in revised.reply and 'Accept' not in revised.reply
+    shown = chat(c, 'Show eFLINT properties ' + out['id'])
+    assert 'Active property set' in shown.reply and 'Accept eFLINT properties' not in shown.reply
+    if diagnostic != 'unavailable':
+        assert len(verifier.calls) == calls + 1
+        assert verifier.calls[-1].payload['operation'] == 'validate'
+    else:
+        verifier.handle = saved_handle
+    # Checking submits the current artifact directly, even if saved diagnostics failed.
+    calls = len(verifier.calls)
+    checked = chat(c, 'Check eFLINT properties')
+    assert len(verifier.calls) == calls + 1
+    assert verifier.calls[-1].payload['operation'] == 'model-check'
+    assert verifier.calls[-1].payload['analysis'] == out['ltl']
+    assert checked.agent_result.output['property_proposal_id'] == out['id']
+    assert checked.needs_input == (diagnostic == 'invalid')
+    again = chat(c, f'Revise eFLINT properties {out["id"]}: use bound 3')
+    assert not again.needs_input, again.reply
+    assert again.agent_result.output['parent_id'] == out['id']
+    assert c.handoff.load('p', PROPERTIES_RESULT) is None
+    active = c.handoff.snapshot('p')
+    older = chat(c, f'Revise eFLINT properties {pid}: use bound 4')
+    assert older.agent_result.ok and older.needs_input
+    assert c.handoff.snapshot('p') == active
+
+
+@pytest.mark.parametrize('problem', ['empty', 'malformed', 'concurrent', 'retired', 'retired_during', 'deleted'])
+def test_failed_active_property_edits_preserve_current_properties(tmp_path, problem):
+    c, author, verifier, _ = coordinator(tmp_path)
+    pid = chat(c, 'Propose eFLINT properties: Flag stays set').agent_result.artifacts_ref
+    chat(c, 'Accept eFLINT properties ' + pid)
+    before = c.handoff.snapshot('p')
+    draft = copy.deepcopy(DRAFT)
+    if problem == 'empty':
+        draft.update(properties=[], questions=['Which property?'])
+    elif problem == 'malformed':
+        draft['properties'][0]['formula'] = {'op': 'Globally', 'operands': []}
+    elif problem == 'retired':
+        project = c.store.get('u', 'p'); project.state = 'RETIRED'; c.store.save(project)
+    author.provider._queues.clear()
+    author.provider.register('eflint_property_draft', draft)
+    if problem in ('concurrent', 'retired_during', 'deleted'):
+        original = author.provider.generate_json
+        def change(**kwargs):
+            if problem == 'concurrent':
+                c.handoff.save('p', PROPERTIES_LTL, 'newer properties')
+            elif problem == 'deleted':
+                c.delete_project(c.store.get('u', 'p'))
+            else:
+                project = c.store.get('u', 'p'); project.state = 'RETIRED'; c.store.save(project)
+            return original(**kwargs)
+        author.provider.generate_json = change
+    response = chat(c, f'Revise eFLINT properties {pid}: change property')
+    assert response.needs_input
+    if problem == 'deleted':
+        assert c._load('u', 'p') is None
+    elif problem == 'concurrent':
+        assert c.handoff.load('p', PROPERTIES_LTL) == 'newer properties'
+    else:
+        assert c.handoff.snapshot('p') == before
+    if problem != 'deleted':
+        assert json.loads(c.handoff.load('p', PROPERTIES_ACCEPTED))['proposal_id'] == pid
+
+
+def test_unaccepted_property_revision_stays_a_draft(tmp_path):
+    c, _, _, _ = coordinator(tmp_path)
+    pid = chat(c, 'Propose eFLINT properties: Flag stays set').agent_result.artifacts_ref
+    response = chat(c, f'Revise eFLINT properties {pid}: bound 2')
+    assert response.agent_result.ok and response.needs_input
+    assert c.handoff.load('p', PROPERTIES_LTL) is None
+    assert c.handoff.load('p', PROPERTIES_ACCEPTED) is None
+
+
+def test_edit_during_property_check_invalidates_older_result(tmp_path):
+    c, _, verifier, _ = coordinator(tmp_path)
+    pid = chat(c, 'Propose eFLINT properties: Flag stays set').agent_result.artifacts_ref
+    chat(c, 'Accept eFLINT properties ' + pid)
+    revised_ids = []
+    def revise_during_check(request):
+        if request.payload['operation'] == 'model-check':
+            revised = chat(c, f'Revise eFLINT properties {pid}: bound 2')
+            assert not revised.needs_input, revised.reply
+            revised_ids.append(revised.agent_result.artifacts_ref)
+    verifier.hook = revise_during_check
+    checked = chat(c, 'Check eFLINT properties')
+    assert checked.needs_input and checked.agent_result.output['outdated']
+    assert json.loads(c.handoff.load('p', PROPERTIES_ACCEPTED))['proposal_id'] == revised_ids[0]
+    assert c.handoff.load('p', PROPERTIES_RESULT) is None

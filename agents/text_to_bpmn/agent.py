@@ -133,13 +133,9 @@ class TextToBpmnHandler(AgentHandler):
             "validation": build_validation(model.bpmn_xml, model.dmn_xml),
         }
         if instructions:
-            checks = output["validation"]
             output["uncertainties"] = process.uncertainties
-            output["status"] = ("succeeded" if checks["bpmn_valid"] and checks["connectivity_ok"]
-                                and checks["dmn_valid"] is not False and not process.uncertainties
-                                and not any(e.status.value in ("MISSING", "AMBIGUOUS")
-                                            for e in [*process.elements, *process.relations])
-                                else "needs_review")
+            # As in generation, diagnostics do not prevent saving compiled BPMN.
+            output["status"] = "succeeded"
             store.save("revision_status", {"status": output["status"]})
         return AgentResult(
             agent="text_to_bpmn", intent=request.intent,

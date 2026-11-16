@@ -65,12 +65,43 @@ class VerifyRequest(BaseModel):
         return self
 
 
+class TraceLabel(BaseModel):
+    operation: Literal["trigger", "create", "terminate", "obfuscate"]
+    target: str
+
+
+class TraceObservation(BaseModel):
+    # Observation-specific fields (numeric values, queries, violation kinds) are lossless.
+    model_config = ConfigDict(extra="allow")
+    kind: str
+
+
+class TraceState(BaseModel):
+    state: int = Field(ge=0)
+    labels: list[TraceLabel] = Field(default_factory=list)
+    observations: list[TraceObservation] = Field(default_factory=list)
+
+
+class ModelTrace(BaseModel):
+    states: list[TraceState]
+
+
+class ExecutionTrace(BaseModel):
+    physical: ModelTrace
+    normative: ModelTrace | None = None
+    product: list[tuple[int, int]] = Field(default_factory=list)
+    replay_eflint: str | None = None
+    replay_unavailable: str | None = None
+
+
 class PropertyResult(BaseModel):
     id: str
     outcome: str
     bound: int | None = None
     witness: list[list[str]] = Field(default_factory=list)  # actions per step of the first trace
     completion: dict | str | None = None
+    traces: list[ExecutionTrace] = Field(default_factory=list)
+    trace_error: str | None = None
 
 
 Verdict = Literal["passed", "failed", "inconclusive"]
@@ -78,6 +109,7 @@ Verdict = Literal["passed", "failed", "inconclusive"]
 
 class VerifyResponse(BaseModel):
     run_id: str
+    project_id: str | None = None
     job_id: str | None = None
     operation: str
     verdict: Verdict

@@ -49,9 +49,13 @@ rules as written, including when some transitions remain unresolved.
 
 Proposal revisions are immutable under the agent's private runs directory. Override
 it with `QUALIFICATION_RUNS_DIR`. Repairs and revalidations create new revisions;
-show their returned IDs to inspect them. Existing active rules remain unchanged
-until explicit acceptance. Acceptance revalidates, checks model/context fingerprints,
+show their returned IDs to inspect them. Repairing the currently active proposal updates the
+active rules immediately, without another accept command. Generation diagnostics still run
+and are saved, but questions or invalid composition do not prevent that update. Empty or
+unrenderable revisions leave active rules unchanged. Edits of drafts or older proposals stay
+drafts until explicit acceptance. Acceptance revalidates, checks model/context fingerprints,
 preserves previous rules in project adoption history, and invalidates verification.
+Direct edits of active rules also preserve history and invalidate verification.
 Changed models or context block stale proposals and accepted-rule reuse. Explicit
 manual qualification blocks retain their existing workflow.
 

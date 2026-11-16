@@ -9,6 +9,21 @@ COMMAND = re.compile('^\\s*(propose qualification rules|show qualification propo
 
 class QualificationCommands:
 
+    def _activate_qualification(self, project, intent, proposal, summary):
+        """Persist an accepted proposal or a direct edit of the active rules."""
+        existing = self.handoff.load(project.id, H.QUALIFICATION)
+        history = json.loads(self.handoff.load(project.id, 'qualification-history.json') or '[]')
+        history.append({'proposal_id': proposal['id'], 'fingerprint': proposal['fingerprint'],
+                        'previous_rules': existing})
+        self.handoff.save(project.id, 'qualification-history.json', json.dumps(history, indent=2))
+        self.handoff.save(project.id, H.QUALIFICATION, proposal['rules_qr'])
+        self.handoff.discard(project.id, H.QUALIFICATION_STALE)
+        self.handoff.save(project.id, 'qualification-accepted.json', json.dumps({
+            'proposal_id': proposal['id'], 'fingerprint': proposal['fingerprint'],
+            'inputs': proposal['inputs'], 'rules_fingerprint': fingerprint(proposal['rules_qr'])}))
+        self._apply(project, intent, 'adoptQualificationRules', summary=summary)
+        self.store.save(project)
+
     def _pending_qualification_reply(self, project):
         """Recognize saved proposals without treating unreviewed rules as active."""
         agent = self.registry.get_for_intent('show_qualification')
@@ -63,6 +78,8 @@ class QualificationCommands:
             action, tail = match.groups()
             verb = action.split()[0].lower()
             intent = {'propose': 'propose_qualification', 'show': 'show_qualification', 'repair': 'repair_qualification', 'validate': 'validate_qualification', 'accept': 'accept_qualification'}[verb]
+            if verb == 'repair' and project.state == 'RETIRED':
+                raise ValueError('Cannot edit rules in a retired project')
             agent = self.registry.get('qualification_proposer')
             payload = {}
             old = None
@@ -99,18 +116,32 @@ class QualificationCommands:
                 existing = self.handoff.load(project.id, H.QUALIFICATION)
                 if existing == old['rules_qr'] and not self.handoff.load(project.id, H.QUALIFICATION_STALE):
                     return self._reply(project, intent, reply='These qualification rules are already active.')
-                history = json.loads(self.handoff.load(project.id, 'qualification-history.json') or '[]')
-                history.append({'proposal_id': old['id'], 'fingerprint': old['fingerprint'], 'previous_rules': existing})
-                self.handoff.save(project.id, 'qualification-history.json', json.dumps(history, indent=2))
-                self.handoff.save(project.id, H.QUALIFICATION, old['rules_qr'])
-                self.handoff.discard(project.id, H.QUALIFICATION_STALE)
-                self.handoff.save(project.id, 'qualification-accepted.json', json.dumps({'proposal_id': old['id'], 'fingerprint': old['fingerprint'], 'inputs': old['inputs'], 'rules_fingerprint': fingerprint(old['rules_qr'])}))
-                self._apply(project, intent, 'adoptQualificationRules', summary='Accepted qualification proposal ' + old['id'])
-                self.store.save(project)
+                self._activate_qualification(project, intent, old, 'Accepted qualification proposal ' + old['id'])
                 return self._reply(project, intent, reply='Accepted qualification proposal ' + old['id'] + '. Re-verify the process using these rules.')
+            accepted = json.loads(self.handoff.load(project.id, 'qualification-accepted.json') or 'null') if self.handoff else None
+            active = bool(old and accepted and accepted.get('proposal_id') == old['id']
+                          and accepted.get('rules_fingerprint') == fingerprint(old['rules_qr'])
+                          and self.handoff.load(project.id, H.QUALIFICATION) == old['rules_qr'])
+            active_edit = verb == 'repair' and active
+            snapshot = self.handoff.snapshot(project.id) if active_edit else None
             result = agent.invoke(AgentRequest(intent=intent, project_id=project.id, payload=payload))
+            latest = self._load(user_id, project.id)
             if not result.ok:
                 raise ValueError(result.error)
+            if active_edit:
+                changed = (latest is None or latest.state != project.state or latest.description != project.description
+                           or self.handoff.snapshot(project.id) != snapshot)
+                self._record(latest, intent, result, 'Qualification proposal ' + result.artifacts_ref)
+                if changed:
+                    return self._reply(latest, intent, agent_result=result, needs_input=True,
+                                       reply='The project changed while this edit was running. The revision was saved as a draft.')
+                if not result.output.get('rules_qr', '').strip():
+                    return self._reply(latest, intent, agent_result=result, needs_input=True,
+                                       reply='The edit produced no rules. The active rules are unchanged; the revision was saved as a draft.')
+                self._activate_qualification(latest, intent, result.output, 'Edited qualification rules ' + result.artifacts_ref)
+                return self._reply(latest, intent, agent_result=result,
+                                   reply='Updated qualification rules. Previous verification is outdated.')
+            project = latest
             if verb != 'show':
                 self._record(project, intent, result, 'Qualification proposal ' + result.artifacts_ref)
             out = result.output
@@ -118,7 +149,9 @@ class QualificationCommands:
             reply = 'Qualification proposal ' + out['id'] + '\n\n' + out['rules_qr']
             reply += '\n\nCompilation: ' + ('valid' if out['validation']['valid'] else str(out['validation'].get('error') or 'not valid'))
             reply += '\nThis checks syntax and composition, not whether the interpretation is correct.'
-            reply += '\nThese rules are saved as a proposal; verification uses them only after acceptance.'
+            active_show = verb == 'show' and active
+            reply += ('\nThese rules are active.' if active_show else
+                      '\nThese rules are saved as a proposal; verification uses them only after acceptance.')
             for i, rule in enumerate(draft['rules'], 1):
                 reply += f'\nRule {i}: ' + rule['rationale'] + ' ' + '; '.join(rule['references'])
             for item in draft['coverage']:
@@ -129,8 +162,10 @@ class QualificationCommands:
                 reply += '\nOpen questions do not block acceptance and remain recorded in the proposal.'
             if out['renamed']:
                 reply += '\nNormalized names: ' + json.dumps(out['renamed'])
-            reply += '\n\nRepair qualification proposal ' + out['id'] + ': <clarification>\nAccept qualification proposal ' + out['id']
-            return self._reply(project, intent, agent_result=result, reply=reply, needs_input=True)
+            reply += '\n\nRepair qualification proposal ' + out['id'] + ': <clarification>'
+            if not active_show:
+                reply += '\nAccept qualification proposal ' + out['id']
+            return self._reply(project, intent, agent_result=result, reply=reply, needs_input=not active_show)
         except Exception as exc:
             return self._reply(project, intent, reply=str(exc), needs_input=True)
 

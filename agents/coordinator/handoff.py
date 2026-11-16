@@ -57,12 +57,15 @@ class ModelHandoff:
 
     def snapshot(self, project_id: str) -> tuple:
         return tuple(self.load(project_id, name) for name in
-                     (BPMN, PNML, PETRI_NET_TEXT, EFLINT, QUALIFICATION, ANALYSIS, QUALIFICATION_STALE))
+                     (BPMN, PNML, PETRI_NET_TEXT, EFLINT, QUALIFICATION, ANALYSIS, QUALIFICATION_STALE,
+                      "qualification-accepted.json", PROPERTIES_LTL, PROPERTIES_ACCEPTED))
 
     def invalidate_after_edit(self, project_id: str, filename: str) -> None:
         if filename == BPMN:
             self.discard(project_id, PNML)
             self.discard(project_id, PETRI_NET_TEXT)
+        if filename == EFLINT:
+            self.discard(project_id, PROPERTIES_RESULT)
         if self.load(project_id, QUALIFICATION):
             self.save(project_id, QUALIFICATION_STALE,
                       f"{filename} changed; reassess qualification rules before verification.")

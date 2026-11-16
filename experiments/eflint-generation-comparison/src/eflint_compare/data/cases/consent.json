@@ -1,0 +1,213 @@
+{
+  "id": "consent",
+  "title": "Consent scoped by person and purpose, with withdrawal",
+  "text": "A subject may give a controller consent for a specific purpose if that consent does not already exist. Giving consent records it. A subject may withdraw existing consent, which removes it. A controller may process a subject's data for a purpose if and only if that subject currently consents to that controller for that purpose. Processing records that the data was processed. Withdrawal does not erase past processing records.",
+  "vocabulary": "Atomic facts: subject, controller, purpose, all Identified by String. State facts and parameter order: consent(subject, controller, purpose); processed(controller, subject, purpose). Acts and parameter order: give-consent(subject, controller, purpose); withdraw-consent(subject, controller, purpose); process(controller, subject, purpose). Use subject as Actor and controller as Recipient for consent acts; controller as Actor and subject as Recipient for process. Each act has Related to purpose.",
+  "initial_state": [
+    "subject(\"alice\")",
+    "subject(\"bob\")",
+    "controller(\"acme\")",
+    "purpose(\"research\")",
+    "purpose(\"marketing\")"
+  ],
+  "repair_scenarios": [
+    {
+      "name": "No processing without consent",
+      "steps": [
+        {
+          "kind": "query",
+          "term": "process(\"acme\", \"alice\", \"research\")",
+          "query": "enabled",
+          "expect": false
+        }
+      ]
+    },
+    {
+      "name": "Consent permits processing",
+      "steps": [
+        {
+          "kind": "perform",
+          "term": "give-consent(\"alice\", \"acme\", \"research\")"
+        },
+        {
+          "kind": "query",
+          "term": "consent(\"alice\", \"acme\", \"research\")",
+          "query": "holds",
+          "expect": true
+        },
+        {
+          "kind": "perform",
+          "term": "process(\"acme\", \"alice\", \"research\")"
+        },
+        {
+          "kind": "query",
+          "term": "processed(\"acme\", \"alice\", \"research\")",
+          "query": "holds",
+          "expect": true
+        }
+      ]
+    }
+  ],
+  "test_scenarios": [
+    {
+      "name": "Withdrawal revokes future processing",
+      "steps": [
+        {
+          "kind": "perform",
+          "term": "give-consent(\"alice\", \"acme\", \"research\")"
+        },
+        {
+          "kind": "perform",
+          "term": "process(\"acme\", \"alice\", \"research\")"
+        },
+        {
+          "kind": "perform",
+          "term": "withdraw-consent(\"alice\", \"acme\", \"research\")"
+        },
+        {
+          "kind": "query",
+          "term": "consent(\"alice\", \"acme\", \"research\")",
+          "query": "holds",
+          "expect": false
+        },
+        {
+          "kind": "query",
+          "term": "process(\"acme\", \"alice\", \"research\")",
+          "query": "enabled",
+          "expect": false
+        },
+        {
+          "kind": "query",
+          "term": "processed(\"acme\", \"alice\", \"research\")",
+          "query": "holds",
+          "expect": true
+        }
+      ]
+    },
+    {
+      "name": "Consent is purpose specific",
+      "steps": [
+        {
+          "kind": "perform",
+          "term": "give-consent(\"alice\", \"acme\", \"research\")"
+        },
+        {
+          "kind": "query",
+          "term": "process(\"acme\", \"alice\", \"marketing\")",
+          "query": "enabled",
+          "expect": false
+        }
+      ]
+    },
+    {
+      "name": "Consent is person specific",
+      "steps": [
+        {
+          "kind": "perform",
+          "term": "give-consent(\"alice\", \"acme\", \"research\")"
+        },
+        {
+          "kind": "query",
+          "term": "process(\"acme\", \"bob\", \"research\")",
+          "query": "enabled",
+          "expect": false
+        }
+      ]
+    },
+    {
+      "name": "Consent can be renewed",
+      "steps": [
+        {
+          "kind": "query",
+          "term": "withdraw-consent(\"alice\", \"acme\", \"research\")",
+          "query": "enabled",
+          "expect": false
+        },
+        {
+          "kind": "perform",
+          "term": "give-consent(\"alice\", \"acme\", \"research\")"
+        },
+        {
+          "kind": "query",
+          "term": "give-consent(\"alice\", \"acme\", \"research\")",
+          "query": "enabled",
+          "expect": false
+        },
+        {
+          "kind": "perform",
+          "term": "withdraw-consent(\"alice\", \"acme\", \"research\")"
+        },
+        {
+          "kind": "perform",
+          "term": "give-consent(\"alice\", \"acme\", \"research\")"
+        },
+        {
+          "kind": "query",
+          "term": "process(\"acme\", \"alice\", \"research\")",
+          "query": "enabled",
+          "expect": true
+        }
+      ]
+    }
+  ],
+  "required_signatures": {
+    "subject": {
+      "kind": "facts",
+      "identified_by": [
+        "String"
+      ]
+    },
+    "controller": {
+      "kind": "facts",
+      "identified_by": [
+        "String"
+      ]
+    },
+    "purpose": {
+      "kind": "facts",
+      "identified_by": [
+        "String"
+      ]
+    },
+    "consent": {
+      "kind": "facts",
+      "identified_by": [
+        "subject",
+        "controller",
+        "purpose"
+      ]
+    },
+    "processed": {
+      "kind": "facts",
+      "identified_by": [
+        "controller",
+        "subject",
+        "purpose"
+      ]
+    },
+    "give-consent": {
+      "kind": "acts",
+      "actor": "subject",
+      "recipient": "controller",
+      "related_to": [
+        "purpose"
+      ]
+    },
+    "withdraw-consent": {
+      "kind": "acts",
+      "actor": "subject",
+      "recipient": "controller",
+      "related_to": [
+        "purpose"
+      ]
+    },
+    "process": {
+      "kind": "acts",
+      "actor": "controller",
+      "recipient": "subject",
+      "related_to": [
+        "purpose"
+      ]
+    }
+  }
+}

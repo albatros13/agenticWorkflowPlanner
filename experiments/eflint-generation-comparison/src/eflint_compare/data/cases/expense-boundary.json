@@ -1,0 +1,188 @@
+{
+  "id": "expense-boundary",
+  "title": "Receipt requirement, numeric boundaries and finite role domains",
+  "text": "The company may reimburse an employee for an amount if and only if the amount is strictly positive, at most 100, and that employee has a receipt for that amount. Reimbursement records the employee and amount. Only Company is an employer, and only Alice and Bob are employees. The receipt remains after reimbursement.",
+  "vocabulary": "Fact employer Identified by Company. Fact employee Identified by Alice, Bob. Fact amount Identified by Int. State facts: receipt(employee, amount); reimbursed(employee, amount). Act reimburse: Actor employer, Recipient employee, Related to amount. Receipts are supplied externally.",
+  "initial_state": [
+    "employer(Company)",
+    "employee(Alice)",
+    "employee(Bob)",
+    "amount(0)",
+    "amount(1)",
+    "amount(50)",
+    "amount(100)",
+    "amount(101)"
+  ],
+  "repair_scenarios": [
+    {
+      "name": "Positive eligible expense is reimbursed",
+      "steps": [
+        {
+          "kind": "assert",
+          "term": "receipt(Alice, 50)"
+        },
+        {
+          "kind": "perform",
+          "term": "reimburse(Company, Alice, 50)"
+        },
+        {
+          "kind": "query",
+          "term": "reimbursed(Alice, 50)",
+          "query": "holds",
+          "expect": true
+        }
+      ]
+    },
+    {
+      "name": "Receipt is required",
+      "steps": [
+        {
+          "kind": "query",
+          "term": "reimburse(Company, Alice, 50)",
+          "query": "enabled",
+          "expect": false
+        }
+      ]
+    }
+  ],
+  "test_scenarios": [
+    {
+      "name": "Upper boundary is inclusive",
+      "steps": [
+        {
+          "kind": "assert",
+          "term": "receipt(Alice, 100)"
+        },
+        {
+          "kind": "perform",
+          "term": "reimburse(Company, Alice, 100)"
+        },
+        {
+          "kind": "query",
+          "term": "reimbursed(Alice, 100)",
+          "query": "holds",
+          "expect": true
+        },
+        {
+          "kind": "query",
+          "term": "receipt(Alice, 100)",
+          "query": "holds",
+          "expect": true
+        }
+      ]
+    },
+    {
+      "name": "Above the limit is forbidden",
+      "steps": [
+        {
+          "kind": "assert",
+          "term": "receipt(Alice, 101)"
+        },
+        {
+          "kind": "query",
+          "term": "reimburse(Company, Alice, 101)",
+          "query": "enabled",
+          "expect": false
+        }
+      ]
+    },
+    {
+      "name": "Zero is forbidden",
+      "steps": [
+        {
+          "kind": "assert",
+          "term": "receipt(Alice, 0)"
+        },
+        {
+          "kind": "query",
+          "term": "reimburse(Company, Alice, 0)",
+          "query": "enabled",
+          "expect": false
+        }
+      ]
+    },
+    {
+      "name": "Receipt is employee and amount specific",
+      "steps": [
+        {
+          "kind": "assert",
+          "term": "receipt(Alice, 50)"
+        },
+        {
+          "kind": "query",
+          "term": "reimburse(Company, Bob, 50)",
+          "query": "enabled",
+          "expect": false
+        },
+        {
+          "kind": "query",
+          "term": "reimburse(Company, Alice, 100)",
+          "query": "enabled",
+          "expect": false
+        }
+      ]
+    },
+    {
+      "name": "Smallest positive integer is allowed",
+      "steps": [
+        {
+          "kind": "assert",
+          "term": "receipt(Bob, 1)"
+        },
+        {
+          "kind": "perform",
+          "term": "reimburse(Company, Bob, 1)"
+        },
+        {
+          "kind": "query",
+          "term": "reimbursed(Bob, 1)",
+          "query": "holds",
+          "expect": true
+        }
+      ]
+    }
+  ],
+  "required_signatures": {
+    "employer": {
+      "kind": "facts",
+      "identified_by": [
+        "Company"
+      ]
+    },
+    "employee": {
+      "kind": "facts",
+      "identified_by": [
+        "Alice",
+        "Bob"
+      ]
+    },
+    "amount": {
+      "kind": "facts",
+      "identified_by": [
+        "Int"
+      ]
+    },
+    "receipt": {
+      "kind": "facts",
+      "identified_by": [
+        "employee",
+        "amount"
+      ]
+    },
+    "reimbursed": {
+      "kind": "facts",
+      "identified_by": [
+        "employee",
+        "amount"
+      ]
+    },
+    "reimburse": {
+      "kind": "acts",
+      "actor": "employer",
+      "recipient": "employee",
+      "related_to": [
+        "amount"
+      ]
+    }
+  }
+}

@@ -25,6 +25,7 @@ import logging
 import re
 from datetime import datetime, timezone
 from pathlib import Path
+from threading import Lock
 
 from pydantic import ValidationError
 
@@ -36,6 +37,8 @@ from .client import EflintVerifierClient, VerifierError
 from .config import VerifierSettings
 from .pnml import normalize_pnml, pn_transitions
 from .schemas import ANALYSIS_OPERATIONS, PropertyResult, VerifyRequest, VerifyResponse
+from .advice import EXPLAIN_COUNTEREXAMPLE, AdviceResponse, ExplainRequest, explain
+from .traces import property_result
 
 log = logging.getLogger(__name__)
 
@@ -103,10 +106,13 @@ class EflintVerifierHandler(AgentHandler):
         client: EflintVerifierClient | None = None,
         settings: VerifierSettings | None = None,
         runs_dir: Path | None = None,
+        provider=None,
     ):
         self._client = client
         self._settings = settings
         self._runs_dir = runs_dir
+        self._provider = provider
+        self._advice_lock = Lock()
 
     def manifest(self) -> AgentManifest:
         return AgentManifest(
@@ -124,6 +130,11 @@ class EflintVerifierHandler(AgentHandler):
                 description="Petri net + eFLINT + qualification rules (+ analysis) -> verdict with witnesses.",
                 input_schema=VerifyRequest.model_json_schema(),
                 output_schema=VerifyResponse.model_json_schema(),
+            ), Capability(
+                intent=EXPLAIN_COUNTEREXAMPLE,
+                description="Explain a saved counterexample; suggest process or qualification changes only.",
+                input_schema=ExplainRequest.model_json_schema(),
+                output_schema=AdviceResponse.model_json_schema(),
             )],
         )
 
@@ -144,6 +155,8 @@ class EflintVerifierHandler(AgentHandler):
 
     # --- entry point -----------------------------------------------------------------------
     def handle(self, request: AgentRequest) -> AgentResult:
+        if request.intent == EXPLAIN_COUNTEREXAMPLE:
+            return self._explain(request)
         if request.intent != VERIFY_EFLINT:
             return self._fail(request.intent, f"Unsupported intent {request.intent!r}; this agent serves {VERIFY_EFLINT!r}.")
         try:
@@ -205,7 +218,8 @@ class EflintVerifierHandler(AgentHandler):
         if operation in ("validate", "compile") and target:
             body["target"] = target
 
-        context = {"run_id": run_id, "operation": operation, "service_url": service_url,
+        context = {"run_id": run_id, "project_id": request.project_id,
+                   "operation": operation, "service_url": service_url,
                    "analysis": analysis if needs_analysis else None, "analysis_generated": generated,
                    "physical_transitions": transitions, "renamed": renamed, "pnml_changes": changes}
 
@@ -229,7 +243,7 @@ class EflintVerifierHandler(AgentHandler):
 
         # 5. Interpret.
         result = outcome.result or {}
-        props = [_property(r) for r in result.get("results", [])]
+        props = [property_result(r, inputs) for r in result.get("results", [])]
         if not props and "outcome" in result:  # explore
             props = [PropertyResult(id="scenario", outcome=result["outcome"])]
         verdict = verdict_of(operation, result)
@@ -244,6 +258,20 @@ class EflintVerifierHandler(AgentHandler):
         self._save(run_id, body, output)
         return AgentResult(agent=AGENT_NAME, intent=request.intent, status=JobStatus.succeeded,
                            output=output, artifacts_ref=run_id)
+
+    def _explain(self, request: AgentRequest) -> AgentResult:
+        try:
+            selection = ExplainRequest.model_validate(request.payload)
+            saved = self.load_run(selection.run_id)
+            if saved["report"].get("project_id") != request.project_id:
+                raise ValueError("This run does not belong to the project.")
+            # Coalesce simultaneous UI requests within this handler; verification never takes this lock.
+            with self._advice_lock:
+                response = explain(saved, selection, self._runs(), self._provider)
+        except (ValueError, KeyError, IndexError, OSError):
+            return self._fail(request.intent, "Counterexample unavailable for this run or selection.")
+        return AgentResult(agent=AGENT_NAME, intent=request.intent, output=response.model_dump(mode="json"),
+                           artifacts_ref=selection.run_id)
 
     def _save(self, run_id: str, body: dict, report: dict) -> None:
         try:
@@ -298,12 +326,7 @@ class EflintVerifierHandler(AgentHandler):
 
 
 def _property(r: dict) -> PropertyResult:
-    traces = r.get("traces") or []
-    witness = []
-    if traces and isinstance(traces[0], dict):
-        witness = [list(s.get("actions", [])) for s in traces[0].get("steps", []) if isinstance(s, dict)]
-    return PropertyResult(id=str(r.get("id", "?")), outcome=str(r.get("outcome", "?")), bound=r.get("bound"),
-                          witness=witness, completion=r.get("completion"))
+    return property_result(r)
 
 
 __all__ = ["EflintVerifierHandler", "VERIFY_EFLINT", "AGENT_NAME"]

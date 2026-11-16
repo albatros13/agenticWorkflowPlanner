@@ -428,7 +428,7 @@ _SYSTEM_HEADER = (
 # Routing guidance for the intents the coordinator knows. An intent of a newly registered agent has
 # no entry here: it is described to the router by its agent's manifest, so it needs no code change.
 _GUIDANCE = {
-    "revise_eflint_properties": "Revise a saved property proposal using an explicit proposal ID and feedback; requires renewed review.",
+    "revise_eflint_properties": "Revise a saved property proposal using an explicit proposal ID and feedback; edits of the active set apply immediately, while drafts remain drafts.",
     "show_eflint_properties": "Display a saved property proposal and its LTL without calling AI.",
     "validate_eflint_properties": "Compile a saved property proposal against its specification, without solving or AI calls.",
     "accept_eflint_properties": "Accept an explicitly identified reviewed property proposal and run its check; use the explicit acceptance command.",

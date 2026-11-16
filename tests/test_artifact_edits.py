@@ -225,22 +225,23 @@ def test_bpmn_repeated_edits_preserve_source_ids_and_evidence(editing, tmp_path)
     assert len([call for call in provider.calls if call.task == "evidence_extraction"]) == 1
 
 
-def test_bpmn_ambiguous_edit_is_not_activated_or_used_as_next_base(editing):
+def test_bpmn_uncertainty_notes_do_not_block_edits_or_next_base(editing):
     chat(editing, PROCESS_TEXT)
     coord, pid, provider, _ = editing
-    before = coord.handoff.snapshot(pid)
     draft = process_draft(provider)
     draft["uncertainties"] = ["Which reviewer should approve?"]
+    draft["elements"][3]["status"] = "AMBIGUOUS"
     provider.register("process_revision", draft)
-    rejected = chat(editing, "Change BPMN: add review")
-    assert rejected.needs_input and "Which reviewer" in rejected.reply
-    assert coord.handoff.snapshot(pid) == before
+    revised = chat(editing, "Change BPMN: add review")
+    assert not revised.needs_input, revised.reply
+    assert "Which reviewer" not in revised.reply
+    assert revised.agent_result.output["uncertainties"] == draft["uncertainties"]
     draft.pop("uncertainties")
     draft["elements"][3]["name"] = "Continue treatment and notify"
     provider.register("process_revision", draft)
     response = chat(editing, "Change BPMN: notify after continuation")
     assert not response.needs_input, response.reply
-    assert "Which reviewer" not in provider.calls[-1].prompt
+    assert "Which reviewer" in provider.calls[-1].prompt
 
 
 def test_bpmn_adds_step_using_existing_process(editing):
@@ -315,7 +316,8 @@ def test_qualification_edits_use_saved_draft_then_active_proposal(tmp_path):
     revised = coord.handle_message("u", "Update qualification rules: Explain the completion mapping", project_id="p")
     assert revised.agent_result.output["parent_id"] == draft_id
     assert handoff.load("p", H.QUALIFICATION) == active
-    assert "only after acceptance" in revised.reply
+    assert not revised.needs_input, revised.reply
+    assert json.loads(handoff.load("p", "qualification-accepted.json"))["proposal_id"] == revised.agent_result.artifacts_ref
 
 
 def test_fresh_qualification_acceptance_clears_edit_staleness(tmp_path):
@@ -328,3 +330,96 @@ def test_fresh_qualification_acceptance_clears_edit_staleness(tmp_path):
     accepted = coord.handle_message("u", command, project_id="p")
     assert "Accepted" in accepted.reply
     assert not coord._qualification_stale(coord.store.get("u", "p"))
+
+
+@pytest.mark.parametrize('diagnostic', ['uncertainty', 'missing', 'validation'])
+def test_bpmn_generation_and_edit_use_same_save_policy(editing, monkeypatch, diagnostic):
+    _, _, provider, _ = editing
+    draft = process_draft(provider)
+    if diagnostic == 'uncertainty':
+        draft['uncertainties'] = ['Source does not specify the submission method.']
+    elif diagnostic == 'missing':
+        draft['elements'][3]['status'] = 'MISSING'
+    else:
+        monkeypatch.setattr('agents.text_to_bpmn.agent.build_validation', lambda *_: {
+            'bpmn_valid': False, 'bpmn_errors': ['Schema diagnostic'], 'dmn_valid': False,
+            'connectivity_ok': False, 'connectivity_errors': ['Connectivity diagnostic']})
+    provider.register('logic_interpretation', draft)
+    generated = chat(editing, PROCESS_TEXT)
+    assert not generated.needs_input, generated.reply
+    draft = copy.deepcopy(draft)
+    draft['elements'][3]['name'] = 'Continue and record outcome'
+    provider.register('process_revision', draft)
+    edited = chat(editing, 'Change BPMN: Record the outcome')
+    assert not edited.needs_input, edited.reply
+    assert edited.agent_result.output['validation'] == generated.agent_result.output['validation']
+    assert 'passed' not in edited.reply
+
+
+def test_bpmn_denial_email_reclassification_with_inherited_notes(editing, tmp_path):
+    from agents.text_to_bpmn.pipeline.ingestion.chunker import SemanticChunker
+    from agents.text_to_bpmn.pipeline.ingestion.markdown_loader import MarkdownLoader
+    coord, pid, provider, _ = editing
+    text = 'If a reimbursement request is denied, an email is sent to the employee.'
+    chunk = SemanticChunker().chunk(MarkdownLoader().load_text(text, source_document='input.md', doc_id='input'))[0]
+    provider.register('evidence_extraction', {'items': [
+        {'id': 'E3', 'text': text, 'source_chunk_id': chunk.id}]})
+    notes = ['The source does not specify how requests are submitted.',
+             'Salary payment timing is unspecified.', 'Review is modelled as a separate activity.']
+    draft = {'name': 'Denied reimbursement', 'elements': [
+        {'id': 'S', 'type': 'Start', 'name': 'Request denied'},
+        {'id': 'E_DENY_EMAIL', 'type': 'Message', 'name': 'Send denial email to employee', 'evidence_refs': ['E3']},
+        {'id': 'E', 'type': 'End', 'name': 'Done'}], 'relations': [
+        {'id': 'r1', 'type': 'sequence', 'source': 'S', 'target': 'E_DENY_EMAIL'},
+        {'id': 'r2', 'type': 'sequence', 'source': 'E_DENY_EMAIL', 'target': 'E'}], 'uncertainties': notes}
+    provider.register('logic_interpretation', draft)
+    generated = chat(editing, text)
+    assert not generated.needs_input, generated.reply
+    original = tmp_path / 'bpmn' / generated.agent_result.artifacts_ref / 'ir.json'
+    before = original.read_bytes()
+    draft = copy.deepcopy(draft)
+    draft['elements'][1]['type'] = 'Activity'
+    draft['uncertainties'].append('Reclassified as an activity per user instruction rather than the original source.')
+    provider.register('process_revision', draft)
+    edited = chat(editing, 'Change BPMN: Send denial email to employee should be an action')
+    assert not edited.needs_input, edited.reply
+    assert '<bpmn:task id="E_DENY_EMAIL"' in coord.handoff.load(pid, H.BPMN)
+    assert original.read_bytes() == before
+    assert edited.agent_result.output['uncertainties'] == draft['uncertainties']
+    saved = json.loads((tmp_path / 'bpmn' / edited.agent_result.artifacts_ref / 'ir.json').read_text())['data']
+    assert saved['elements'][1]['evidence_refs'][-1].startswith('edit_')
+
+
+def test_bpmn_unrenderable_revision_preserves_active(editing):
+    chat(editing, PROCESS_TEXT)
+    coord, pid, provider, _ = editing
+    before = coord.handoff.snapshot(pid)
+    draft = process_draft(provider)
+    draft['relations'][0]['target'] = 'unknown'
+    provider.register('process_revision', draft)
+    rejected = chat(editing, 'Change BPMN: connect the new step')
+    assert rejected.needs_input and not rejected.agent_result.ok
+    assert coord.handoff.snapshot(pid) == before
+
+
+@pytest.mark.parametrize('diagnostic', ['warning', 'error'])
+def test_eflint_generation_and_edit_use_same_check_policy(editing, diagnostic):
+    generate_eflint(editing)
+    coord, pid, _, provider = editing
+    candidate = spec(title='Revised consent')
+    if diagnostic == 'warning':
+        candidate['acts'][0].pop('source')
+    else:
+        candidate['acts'][0]['actor'] = 'unknown'
+    for task in (TASK_DRAFT, TASK_REVISE, TASK_REPAIR):
+        provider.register(task, candidate)
+    generated = chat(editing, 'Generate eFLINT:\n' + REGULATION)
+    before = coord.handoff.snapshot(pid)
+    edited = chat(editing, 'Change eFLINT: Use Revised consent as the title')
+    assert edited.needs_input == generated.needs_input == (diagnostic == 'error')
+    assert edited.agent_result.output['status'] == generated.agent_result.output['status']
+    assert edited.agent_result.output['rounds'] == generated.agent_result.output['rounds']
+    if diagnostic == 'warning':
+        assert edited.agent_result.output['summary']['warnings'] > 0
+    else:
+        assert coord.handoff.snapshot(pid) == before

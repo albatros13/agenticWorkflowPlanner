@@ -19,6 +19,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from agents.storage import is_safe_id
+from agents.eflint_verifier.advice import ExplainRequest
 
 from .coordinator import Coordinator, CoordinatorResponse
 from .factory import build_coordinator
@@ -82,6 +83,25 @@ def _project(uid: str, project_id: str):
 @app.get("/coordinator/projects/{project_id}")
 def get_project(project_id: str, user_id: str | None = None) -> dict:
     return _project(_user(user_id), project_id).model_dump(mode="json")
+
+
+class AdviceSelection(BaseModel):
+    property_index: int = Field(default=0, ge=0)
+    trace_index: int = Field(default=0, ge=0)
+
+
+@app.post("/coordinator/projects/{project_id}/verification/{run_id}/advice")
+def counterexample_advice(project_id: str, run_id: str, body: AdviceSelection,
+                         user_id: str | None = None) -> dict:
+    if not is_safe_id(run_id):
+        raise HTTPException(status_code=404, detail="Counterexample not found.")
+    try:
+        selection = ExplainRequest(run_id=run_id, **body.model_dump())
+        return _get().counterexample_advice(_user(user_id), project_id, selection)
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail="Counterexample not found.") from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail="Invalid counterexample selection.") from exc
 
 
 @app.delete("/coordinator/projects/{project_id}")

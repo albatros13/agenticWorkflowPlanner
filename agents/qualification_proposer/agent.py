@@ -184,6 +184,10 @@ class QualificationProposer(AgentHandler):
                     raise ValueError('Proposal is stale; propose again')
                 compact, transitions, renamed = inspect_physical(ModelInput.model_validate(inputs['physical']))
                 prompt = json.dumps({'physical': compact, 'normative': inputs['normative'], 'context': inputs['context'], 'regulatory_text': inputs['regulatory_text'], 'previous': old and old['draft'], 'diagnostics': old and old['validation'], 'feedback': payload.get('feedback', '')}, ensure_ascii=False)
+                if old:
+                    prompt += ('\nApply the feedback to the existing rules. Preserve unaffected rules and '
+                               'mappings. Treat explicit user changes as instructions, recording their '
+                               'provenance separately from the original sources.')
                 schema = Draft.model_json_schema()
                 size = len(SYSTEM) + len(prompt) + len(json.dumps(schema))
                 if size > int(os.getenv('QUALIFICATION_MAX_INPUT_CHARS', '20000')):

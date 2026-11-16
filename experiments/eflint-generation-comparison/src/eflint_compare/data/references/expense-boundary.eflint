@@ -1,0 +1,12 @@
+Fact employer Identified by Company.
+Fact employee Identified by Alice, Bob.
+Fact amount Identified by Int.
+Fact receipt Identified by employee * amount.
+Fact reimbursed Identified by employee * amount.
+
+Act reimburse
+    Actor employer
+    Recipient employee
+    Related to amount
+    Holds when amount > 0 && amount <= 100 && receipt(employee, amount)
+    Creates reimbursed(employee, amount).

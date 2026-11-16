@@ -15,11 +15,14 @@ COMMAND = re.compile(r'^\s*(propose|revise|show|validate|accept|check)\s+eflint\
 BOUND = re.compile(r'\b(?:bound|max[_ -]?states|depth)\s*(?:of|=|:|is)?\s*(\d+)|\b(\d+)\s+steps\b', re.I)
 
 
-def review_text(out):
+def review_text(out, *, active=False):
     valid = out['validation']['valid']
     status = ('Compilation passed. Ready for review; the property has not been checked yet.' if valid else
               'VALIDATION FAILED. The property has not been checked.\nError: ' +
               str(out['validation'].get('error') or 'No successful compilation result was recorded.'))
+    if active:
+        status = 'Active property set. Stored compilation: ' + (
+            'passed.' if valid else str(out['validation'].get('error') or 'not valid'))
     lines = [f"eFLINT property proposal {out['id']}", status,
              'Original requirements: ' + out['inputs']['requirements'],
              f"Bound: {out['inputs']['options']['max_states']} additional transitions.",
@@ -39,7 +42,9 @@ def review_text(out):
         lines.append('The generated structure is invalid; revise this saved proposal.')
     lines += ['Compilation checks compatibility, not whether the formula faithfully expresses your requirement.',
         'Finite traces: success holds only within the bound; eventuality failures do not prove impossibility on longer executions.']
-    if not out['validation']['valid']:
+    if active:
+        lines.append('To check the active properties: Check eFLINT properties')
+    elif not out['validation']['valid']:
         lines += [f"To retry compilation: Validate eFLINT properties {out['id']}",
                   'Validation creates a new proposal ID. Review that proposal before accepting it.']
     elif not unresolved:
@@ -119,7 +124,10 @@ class PropertyCommands:
                 if proposal_id not in project.runs:
                     raise ValueError('Proposal is not recorded for this project.')
                 if verb == 'show':
-                    review = review_text(old)
+                    active = (accepted == {'proposal_id': old['id'], 'fingerprint': fingerprint(
+                        {'inputs': old['inputs'], 'ltl': old['ltl']})}
+                        and self.handoff.load(project.id, H.PROPERTIES_LTL) == old['ltl'])
+                    review = review_text(old, active=active)
                     if not self._property_matches(project, old):
                         review += '\nThis proposal is stale; propose properties again for the current specification.'
                     return self._reply(project, intent, agent_result=shown, reply=review)
@@ -127,6 +135,8 @@ class PropertyCommands:
                     raise ValueError('Property proposal is stale: the specification changed. Propose properties again for renewed review.')
                 payload = {'proposal_id': proposal_id, 'feedback': feedback or ''}
                 if verb == 'revise':
+                    if project.state == 'RETIRED':
+                        raise ValueError('Cannot edit properties in a retired project.')
                     if not (feedback or '').strip():
                         raise ValueError('Provide revision feedback after the proposal ID and a colon.')
                     inputs = json.loads(json.dumps(old['inputs']))
@@ -138,31 +148,35 @@ class PropertyCommands:
                 if project.state == 'RETIRED' and verb == 'accept':
                     raise ValueError('Cannot accept properties into a retired project.')
                 draft = Draft.model_validate(old['draft'])
-                if draft.questions or not draft.properties:
-                    raise ValueError('Resolve the proposal’s questions with Revise eFLINT properties before acceptance.')
-                if not old['validation']['valid']:
-                    error = old['validation'].get('error') or 'No successful compilation result was recorded.'
-                    raise ValueError('The proposal has not passed compilation validation.\n'
-                        f"Validation error: {error}\n"
-                        'This blocks property checking; it is not a counterexample to the property.\n'
-                        f"Retry with: Validate eFLINT properties {old['id']}\n"
-                        f"Or revise with: Revise eFLINT properties {old['id']}: <feedback>\n"
-                        'Both commands create a new proposal ID. Review and accept that new proposal.')
-                if render(draft) != old['ltl']:
-                    raise ValueError('The rendered property text differs from the saved proposal. '
-                        f"Run Validate eFLINT properties {old['id']}, then review and accept the new proposal ID.")
+                if verb == 'accept':
+                    if draft.questions or not draft.properties:
+                        raise ValueError('Resolve the proposal’s questions with Revise eFLINT properties before acceptance.')
+                    if not old['validation']['valid']:
+                        error = old['validation'].get('error') or 'No successful compilation result was recorded.'
+                        raise ValueError('The proposal has not passed compilation validation.\n'
+                            f"Validation error: {error}\n"
+                            'This blocks property checking; it is not a counterexample to the property.\n'
+                            f"Retry with: Validate eFLINT properties {old['id']}\n"
+                            f"Or revise with: Revise eFLINT properties {old['id']}: <feedback>\n"
+                            'Both commands create a new proposal ID. Review and accept that new proposal.')
+                    if render(draft) != old['ltl']:
+                        raise ValueError('The rendered property text differs from the saved proposal. '
+                            f"Run Validate eFLINT properties {old['id']}, then review and accept the new proposal ID.")
                 approval = {'proposal_id': old['id'], 'fingerprint': fingerprint(
                     {'inputs': old['inputs'], 'ltl': old['ltl']})}
                 if verb == 'check' and accepted != approval:
                     raise ValueError('This property set has not been accepted. Review it and accept its proposal ID first.')
+                if verb == 'check' and self.handoff.load(project.id, H.PROPERTIES_LTL) != old['ltl']:
+                    raise ValueError('The active property text changed. Revise the current properties before checking.')
                 verifier = self.registry.get_for_intent('verify_eflint')
                 if verifier is None:
                     raise ValueError('The eFLINT verifier is unavailable.')
-                # Acceptance revalidates the exact reviewed text without another AI call.
-                validation = agent.invoke(AgentRequest(intent='validate_eflint_properties',
-                    project_id=project.id, payload={'proposal_id': old['id']}))
-                if not validation.ok or not validation.output['validation']['valid']:
-                    raise ValueError(validation.error or validation.output['validation'].get('error') or 'Compilation failed.')
+                if verb == 'accept':
+                    # Acceptance revalidates the exact reviewed text without another AI call.
+                    validation = agent.invoke(AgentRequest(intent='validate_eflint_properties',
+                        project_id=project.id, payload={'proposal_id': old['id']}))
+                    if not validation.ok or not validation.output['validation']['valid']:
+                        raise ValueError(validation.error or validation.output['validation'].get('error') or 'Compilation failed.')
                 latest = self._load(user_id, project.id)
                 if not self._property_matches(latest, old):
                     raise ValueError('The specification changed during validation. Propose properties again.')
@@ -173,16 +187,20 @@ class PropertyCommands:
                     self.handoff.save(project.id, H.PROPERTIES_LTL, old['ltl'])
                     self.handoff.save(project.id, H.PROPERTIES_ACCEPTED, json.dumps(approval))
                     self._record(project, intent, shown, 'Accepted eFLINT properties ' + old['id'], runs=False)
+                advice_snapshot = self._counterexample_snapshot(project, standalone=True)
                 result = verifier.invoke(AgentRequest(intent='verify_eflint', project_id=project.id, payload={
                     'operation': 'model-check', 'physical': old['inputs']['model'],
-                    'analysis': old['ltl'], 'options': old['inputs']['options']}))
+                    'analysis': old['ltl'], 'options': {**old['inputs']['options'], 'verbose': True}}))
                 latest = self._load(user_id, project.id)
-                outdated = not self._property_matches(latest, old)
+                current_approval = json.loads(self.handoff.load(project.id, H.PROPERTIES_ACCEPTED) or 'null')
+                outdated = (not self._property_matches(latest, old) or current_approval != approval
+                            or self.handoff.load(project.id, H.PROPERTIES_LTL) != old['ltl'])
                 result.output.update(property_proposal_id=old['id'], ltl=old['ltl'], outdated=outdated,
                                      model_fingerprint=old['model_fingerprint'],
                                      property_bound=old['inputs']['options']['max_states'],
                                      property_review=[{'id': p.id, 'requirement': p.requirement,
                                                        'interpretation': p.interpretation} for p in draft.properties])
+                self._remember_counterexample(latest, result, advice_snapshot, standalone=True)
                 headline = result.output.get('summary') or result.output.get('verdict', 'No result')
                 reply = ('Property checking could not complete: ' + str(result.error) if not result.ok else
                          'Standalone eFLINT properties: ' + headline +
@@ -192,15 +210,35 @@ class PropertyCommands:
                 reply += '\n\nProperty submitted for checking (LTL):\n' + old['ltl']
                 self._record(latest, intent, result, reply, record_failed_run=True)
                 # Persist the proposal association and outdated flag alongside the project history.
-                if latest:
+                if latest and current_approval == approval:
                     self.handoff.save(project.id, H.PROPERTIES_RESULT, json.dumps(result.model_dump(mode='json')))
                 return self._reply(latest, intent, agent_result=result, reply=reply,
                                    needs_input=outdated or not result.ok or result.output.get('verdict') != 'passed')
+            active_edit = (verb == 'revise' and accepted == {
+                'proposal_id': old['id'], 'fingerprint': fingerprint({'inputs': old['inputs'], 'ltl': old['ltl']})}
+                and self.handoff.load(project.id, H.PROPERTIES_LTL) == old['ltl'])
+            snapshot = self.handoff.snapshot(project.id) if active_edit else None
             result = agent.invoke(AgentRequest(intent=intent, project_id=project.id, payload=payload))
             latest = self._load(user_id, project.id)
             if not result.ok:
                 return self._reply(latest, intent, agent_result=result, needs_input=True, reply=str(result.error))
             self._record(latest, intent, result, 'eFLINT property proposal ' + result.artifacts_ref)
+            if active_edit:
+                if (latest is None or latest.state != project.state or latest.description != project.description
+                        or self.handoff.snapshot(project.id) != snapshot):
+                    return self._reply(latest, intent, agent_result=result, needs_input=True,
+                                       reply='The project changed while this edit was running. The revision was saved as a draft.')
+                out = result.output
+                if not out.get('ltl', '').strip():
+                    return self._reply(latest, intent, agent_result=result, needs_input=True,
+                                       reply='The edit produced no rendered properties. The active properties are unchanged; the revision was saved as a draft.')
+                self.handoff.save(project.id, H.PROPERTIES_LTL, out['ltl'])
+                self.handoff.save(project.id, H.PROPERTIES_ACCEPTED, json.dumps({
+                    'proposal_id': out['id'], 'fingerprint': fingerprint({'inputs': out['inputs'], 'ltl': out['ltl']})}))
+                self.handoff.discard(project.id, H.PROPERTIES_RESULT)
+                self._record(latest, intent, result, 'Edited active eFLINT properties ' + out['id'], runs=False)
+                return self._reply(latest, intent, agent_result=result,
+                                   reply='Updated eFLINT properties. Previous property-check results are outdated.')
             reply = review_text(result.output)
             if not self._property_matches(latest, result.output):
                 reply += '\nThis proposal is stale because the specification changed during drafting.'

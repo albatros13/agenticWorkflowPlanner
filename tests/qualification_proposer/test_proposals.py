@@ -293,3 +293,77 @@ def test_output_limit_override(tmp_path,monkeypatch):
     result=propose(agent)
     assert result.ok,result.error
     assert calls[0]['max_tokens']==12288
+
+
+@pytest.mark.parametrize('diagnostic', ['questions', 'invalid', 'unavailable'])
+def test_active_rule_edits_apply_without_acceptance_and_remain_editable(tmp_path, diagnostic):
+    c, h, verifier = coordinator(tmp_path)
+    pid = c.handle_message('u', 'Propose qualification rules.', project_id='p').agent_result.artifacts_ref
+    c.handle_message('u', 'Accept qualification proposal ' + pid, project_id='p')
+    handler = c.registry.get('qualification_proposer')._handler
+    before = (handler.root() / pid / 'proposal.json').read_bytes()
+    draft = copy.deepcopy(DRAFT)
+    draft['rules'][0]['outputs'][0]['atom']['name'] = 'updated'
+    draft['questions'] = ['Should another transition also map here?']
+    handler.provider._queues.clear()
+    handler.provider.register('qualification_draft', draft)
+    if diagnostic == 'invalid':
+        verifier.valid = False
+    elif diagnostic == 'unavailable':
+        verifier.handle = lambda request: (_ for _ in ()).throw(ConnectionError('unavailable'))
+    calls = len(verifier.calls)
+    revised = c.handle_message('u', f'Repair qualification proposal {pid}: use updated', project_id='p')
+    assert not revised.needs_input, revised.reply
+    out = revised.agent_result.output
+    assert h.load('p', 'rules.qr') == out['rules_qr'] and 'updated.' in out['rules_qr']
+    assert json.loads(h.load('p', 'qualification-accepted.json'))['proposal_id'] == out['id']
+    assert out['draft']['questions'] == draft['questions']
+    assert (handler.root() / pid / 'proposal.json').read_bytes() == before
+    assert not c._qualification_stale(c.store.get('u', 'p'))
+    assert 'Question:' not in revised.reply
+    shown = c.handle_message('u', 'Show qualification proposal ' + out['id'], project_id='p')
+    assert not shown.needs_input and 'These rules are active' in shown.reply
+    assert 'Accept qualification proposal' not in shown.reply
+    if diagnostic != 'unavailable':
+        assert len(verifier.calls) == calls + 1  # Generation diagnostics only; no acceptance validation.
+    second = c.handle_message('u', 'Change qualification rules: Keep this mapping', project_id='p')
+    assert not second.needs_input, second.reply
+    assert second.agent_result.output['parent_id'] == out['id']
+    active = h.snapshot('p')
+    older = c.handle_message('u', f'Repair qualification proposal {pid}: edit older proposal', project_id='p')
+    assert older.needs_input and older.agent_result.ok
+    assert h.snapshot('p') == active
+    if diagnostic == 'questions':
+        c = verification_coordinator(c, verifier)
+        checked = c.handle_message('u', 'Verify against the eFLINT specification', project_id='p')
+        assert checked.agent_result.ok, checked.reply
+        assert verifier.calls[-1].payload['qualification'] == h.load('p', 'rules.qr')
+
+
+@pytest.mark.parametrize('problem', ['empty', 'malformed', 'concurrent', 'retired'])
+def test_failed_active_rule_edits_preserve_current_rules(tmp_path, problem):
+    c, h, verifier = coordinator(tmp_path)
+    pid = c.handle_message('u', 'Propose qualification rules.', project_id='p').agent_result.artifacts_ref
+    c.handle_message('u', 'Accept qualification proposal ' + pid, project_id='p')
+    handler = c.registry.get('qualification_proposer')._handler
+    draft = copy.deepcopy(DRAFT)
+    if problem == 'empty':
+        draft.update(rules=[], questions=['Which mapping?'])
+        draft['coverage'][0]['disposition'] = 'unresolved'
+    elif problem == 'malformed':
+        draft['rules'][0]['outputs'] = []
+    elif problem == 'retired':
+        project = c.store.get('u', 'p'); project.state = 'RETIRED'; c.store.save(project)
+    handler.provider._queues.clear()
+    handler.provider.register('qualification_draft', draft)
+    if problem == 'concurrent':
+        original = handler.provider.generate_json
+        def change(**kwargs):
+            h.save('p', 'rules.qr', 'newer rules')
+            return original(**kwargs)
+        handler.provider.generate_json = change
+    active = h.load('p', 'rules.qr')
+    response = c.handle_message('u', f'Repair qualification proposal {pid}: change mapping', project_id='p')
+    assert response.needs_input
+    assert h.load('p', 'rules.qr') == ('newer rules' if problem == 'concurrent' else active)
+    assert json.loads(h.load('p', 'qualification-accepted.json'))['proposal_id'] == pid

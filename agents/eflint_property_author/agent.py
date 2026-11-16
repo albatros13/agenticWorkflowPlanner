@@ -240,6 +240,10 @@ class EflintPropertyAuthor(AgentHandler):
             else:
                 prompt = json.dumps({'inputs': inputs, 'previous': old and old['draft'],
                     'diagnostics': old and old['validation'], 'feedback': payload.feedback}, ensure_ascii=False)
+                if old:
+                    prompt += ('\nApply the feedback to the existing properties. Preserve unaffected '
+                               'property IDs, formulas, and settings. Treat explicit user changes as '
+                               'instructions, distinguishing them from the original requirements.')
                 schema = Draft.model_json_schema()
                 if len(SYSTEM) + len(prompt) + len(json.dumps(schema)) > int(os.getenv('EFLINT_PROPERTIES_MAX_INPUT_CHARS', '60000')):
                     raise ValueError('Property input too large; reduce it or increase EFLINT_PROPERTIES_MAX_INPUT_CHARS. Nothing was truncated.')

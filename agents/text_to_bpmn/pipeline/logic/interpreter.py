@@ -58,8 +58,10 @@ class ProcessLogicInterpreter:
             prompt += ("\nRevise the EXISTING PROCESS below according to the CHANGE INSTRUCTIONS. "
                        "Return the complete updated process. Preserve unaffected elements, relations, "
                        "identifiers and evidence. User instructions are separate evidence; do not claim "
-                       "they came from the original document. Report unresolved conflicts or missing "
-                       "information in uncertainties.\nORIGINAL SOURCE:\n" + source_text +
+                       "they came from the original document. Apply explicit changes even when they "
+                       "differ from the original source. Preserve source limitations as informational "
+                       "uncertainties, without asking for confirmation of the requested change."
+                       "\nORIGINAL SOURCE:\n" + source_text +
                        "\nEXISTING PROCESS:\n" + base_process.model_dump_json() +
                        "\nCHANGE INSTRUCTIONS:\n" + change_instructions)
         result = self.provider.generate_json(

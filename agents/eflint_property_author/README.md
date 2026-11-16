@@ -19,8 +19,11 @@ Check eFLINT properties
 
 Natural-language requests such as “Check that the flag always holds in eFLINT” create
 a proposal for review. Acceptance validates again and runs the exact reviewed text.
-`Check` reruns the accepted proposal. Each explicit revision or validation creates a
-new immutable proposal ID. Revision never replaces the accepted set automatically.
+`Check` submits the active property text to the verifier directly. Each explicit revision or
+validation creates a new immutable proposal ID. Revising the active set activates the rendered
+revision immediately, without another acceptance step or automatic model check. Questions and
+compilation diagnostics remain recorded but do not block this update. Empty or unrenderable
+revisions leave the active set unchanged. Draft and older-proposal revisions remain drafts.
 Unresolved questions, compilation failures and changed specifications block acceptance.
 A changed specification requires a new proposal and review. Property results do not
 advance the process-verification lifecycle.
@@ -31,7 +34,8 @@ the exact LTL inline and **Download .ltl** for proposals and check results. `Sho
 retrieves earlier proposals. Failed validation appears at the start of the review
 and in an error panel, including when rendering produced no LTL. Compilation failure
 means property checking could not start; it is different from a counterexample.
-Revalidation and revision return a new proposal ID; review and accept that new ID.
+Revalidation and draft revision return a new proposal ID for review and acceptance. Active-set
+revisions instead invalidate previous check results; use `Check eFLINT properties` to check them.
 
 Capitalized finite-domain values such as `Manager` in
 `Fact manager Identified by Manager.` are string constants in property arguments:
