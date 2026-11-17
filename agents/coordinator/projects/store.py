@@ -6,8 +6,11 @@ credentials already exist in ``.env``) without touching coordinator logic.
 from __future__ import annotations
 
 import abc
+from threading import RLock
 
 from .models import Project, ProjectRef
+
+_memory_store_lock = RLock()
 
 
 class ProjectNotFoundError(KeyError):
@@ -15,6 +18,10 @@ class ProjectNotFoundError(KeyError):
 
 
 class ProjectStore(abc.ABC):
+    def locked(self, user_id: str, project_id: str):
+        """Short compare-and-save transaction; durable stores override across workers."""
+        return _memory_store_lock
+
     @abc.abstractmethod
     def create(self, project: Project) -> Project: ...
 

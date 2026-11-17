@@ -4,6 +4,8 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>Agentic Workflow Planner — Coordinator</title>
+<link rel="stylesheet" href="/static/counterexamples.css" />
+<link rel="stylesheet" href="/static/project-models.css" />
 
 <!-- bpmn-js viewer (CDN) -->
 <link rel="stylesheet" href="https://unpkg.com/bpmn-js@17.11.1/dist/assets/diagram-js.css" />
@@ -88,6 +90,7 @@
 <header>
   <h1>🧭 Agentic Workflow Planner · Coordinator</h1>
   <div class="who">
+    <a href="/workbench" style="color:#b5dfd2">Workbench</a>
     <span>User</span>
     <input id="user" type="text" value="you@example.com" />
   </div>
@@ -106,6 +109,15 @@
   <!-- MAIN CHAT -->
   <section class="card" id="main">
     <div id="banner"><span class="chip" id="banner-empty">No project selected — describe a process to start one.</span></div>
+    <section id="project-models" aria-labelledby="project-models-title">
+      <h2 class="title" id="project-models-title">Project models</h2>
+      <div class="model-slots">
+        <div class="model-slot"><div><strong>eFLINT</strong><span data-model-status="eflint">No project selected</span></div><button class="ghost" data-import-model="eflint" disabled>Add eFLINT</button></div>
+        <div class="model-slot"><div><strong>Petri net</strong><span data-model-status="petri_net">No project selected</span></div><button class="ghost" data-import-model="petri_net" disabled>Add Petri net</button></div>
+        <div class="model-slot"><div><strong>BPMN</strong><span data-model-status="bpmn">No project selected</span></div><button class="ghost" data-import-model="bpmn" disabled>Add BPMN</button></div>
+      </div>
+      <p id="model-import-status" role="status" aria-live="polite">Select a project to add models.</p>
+    </section>
     <div id="log"></div>
     <div class="suggests" id="suggests" style="padding:0 14px"></div>
     <div id="composer">
@@ -115,7 +127,27 @@
   </section>
 </div>
 
+<dialog id="model-import-dialog" aria-labelledby="model-import-title" aria-describedby="model-import-help">
+  <form id="model-import-form">
+    <h2 id="model-import-title">Add model</h2>
+    <p id="model-import-project"></p>
+    <p id="model-import-help"></p>
+    <label for="model-import-file">Choose a file</label>
+    <input id="model-import-file" type="file" />
+    <label for="model-import-source">Or paste the contents</label>
+    <textarea id="model-import-source" spellcheck="false" placeholder="Paste the model source here…" aria-describedby="model-import-error"></textarea>
+    <p id="model-import-note"></p>
+    <p id="model-import-error" role="alert" hidden></p>
+    <div class="model-import-actions">
+      <button class="ghost" id="model-import-cancel" type="button">Cancel</button>
+      <button class="primary" id="model-import-save" type="submit" disabled>Save to project</button>
+    </div>
+  </form>
+</dialog>
+
 <script src="https://unpkg.com/bpmn-js@17.11.1/dist/bpmn-navigated-viewer.development.js"></script>
+<script src="/static/counterexamples.js"></script>
+<script src="/static/project-models.js"></script>
 <script>
 const $ = (s) => document.querySelector(s);
 let activeProjectId = null;
@@ -209,6 +241,7 @@ function newProject(silent) {
 }
 
 function setBanner(name, state, actions) {
+  ProjectModels.refresh(activeProjectId, userId());
   if (!name) { $('#banner').innerHTML = `<span class="chip" id="banner-empty">No project selected — describe a process to start one.</span>`; return; }
   const acts = (actions || []).map(a => `<span class="chip action" data-act="${esc(a)}">${esc(a)}</span>`).join('');
   $('#banner').innerHTML =
@@ -235,6 +268,7 @@ function runAction(action) {
 // ---- Send message ---------------------------------------------------------
 async function send() {
   const text = $('#text').value.trim();
+  const requestUser = userId();
   if (!text) return;
   $('#send').disabled = true;
   addMessage('user', text);
@@ -245,12 +279,12 @@ async function send() {
   try {
     const res = await fetch('/coordinator/message', {
       method:'POST', headers:{'Content-Type':'application/json'},
-      body: JSON.stringify({ text, user_id: userId(), project_id: activeProjectId }),
+      body: JSON.stringify({ text, user_id: requestUser, project_id: activeProjectId }),
     });
     const data = await res.json();
     if (!res.ok) throw new Error(data.detail || ('HTTP ' + res.status));
     thinking.remove();
-    handleResponse(data);
+    handleResponse(data, requestUser);
   } catch (e) {
     thinking.innerHTML = `<div class="meta">coordinator</div>⚠️ ${esc(e.message)}`;
   } finally {
@@ -259,7 +293,7 @@ async function send() {
   }
 }
 
-function handleResponse(data) {
+function handleResponse(data, requestUser = userId()) {
   // Track / refresh the active project.
   if (data.project) { activeProjectId = data.project.id; activeProjectName = data.project.name; }
   setBanner(activeProjectName, data.state, data.allowed_actions);
@@ -278,6 +312,7 @@ function handleResponse(data) {
   const out = data.agent_result && data.agent_result.output;
   if (out && out.bpmn_xml) renderDiagram(bubble, out);
   if (out && out.pnml) renderPetriNet(bubble, out);
+  if (out) Counterexamples.render(bubble, out, {projectId: data.project?.id, userId: requestUser});
   if (out && (typeof out.ltl === 'string' || out.property_proposal_id)) renderProperties(bubble, out, data.agent_result);
   if (out && out.files && out.files['spec.eflint']) renderEflint(bubble, out);
 
@@ -430,6 +465,11 @@ function renderProperties(bubble, out, result = {}) {
 }
 
 // ---- Wiring ---------------------------------------------------------------
+ProjectModels.onSaved = (data, requestUser) => {
+  if (data.project?.id !== activeProjectId || requestUser !== userId()) return;
+  setBanner(activeProjectName, data.state, data.allowed_actions);
+  loadProjects();
+};
 $('#send').onclick = send;
 $('#new').onclick = () => newProject(false);
 $('#user').onchange = () => { newProject(true); loadProjects(); };

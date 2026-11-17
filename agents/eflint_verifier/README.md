@@ -23,6 +23,36 @@ user asks to verify a process against an eFLINT spec.
 - It's registered in `config/agents.json`, `config/storage.json` and
   `agents/coordinator/factory.py`, and has an `eflint_verifier` extra (httpx).
 
+## Counterexamples in coordinator chat
+
+Both composed checks and standalone property checks request `options.verbose=true`.
+Each `properties[].traces[]` preserves `physical`, `normative`, and `product`, plus
+`replay_eflint` or a short `replay_unavailable` reason. The existing `witness` list remains
+available for concise and verbose service results. Old concise results require a new check
+to obtain state details.
+
+Chat displays linked model lanes, intermediate normative states, simultaneous inputs,
+and reported violations. Selecting a state or input opens its observations. The single
+`.eflint` download contains the checked specification and executable scenario; for a product,
+it replays the normative execution. Initialization is retained once, analysis start inputs
+are included, and simultaneous labels use a statement group. Imported specifications are
+not exported as incomplete single files.
+
+After rendering, project chat automatically invokes `explain_counterexample` through
+`POST /coordinator/projects/{project_id}/verification/{run_id}/advice` with
+`property_index` and `trace_index` (both default to zero). The agent capability takes those
+indices plus `run_id`, and the enclosing `AgentRequest.project_id` must match the saved run.
+The coordinator checks project/run ownership and flags advice for earlier inputs.
+
+Advice uses the saved request and result, is cached per counterexample, and makes at most
+one structured provider call per uncached request. It gives a short explanation and up to
+three unverified process/qualification suggestions with source references. Standalone eFLINT
+gets an explanation only. Advice never edits artifacts or changes verification status.
+Missing providers and oversized inputs leave the diagram and export usable. Provider access
+is optional and uses the existing shared LLM configuration; a separate verifier deployment
+also needs the project's `text_to_bpmn` extra for that provider interface.
+`EFLINT_ADVICE_MAX_INPUT_CHARS` defaults to 60000; oversized evidence is rejected, not truncated.
+
 ## Demo app
 
 `uv run uvicorn agents.eflint_verifier.demo.main:app --port 8310`, then open http://localhost:8310.
@@ -71,8 +101,7 @@ names. The converted file is accepted by the live service.
 
 ## Tests
 
-29 offline tests (a fake of the service's job API, `tests/eflint_verifier/` and
-`tests/test_coordinator_eflint.py`) plus 2 tests against the live service. Run them with the
+Offline tests use a fake of the service's job API, plus opt-in real-engine checks. Run them with the
 project environment (`uv run pytest`, or `.venv/bin/python -m pytest`), not a system `pytest`. A
 system Python lacks pydantic/httpx; the tests then skip with that reason, and with
 `EFLINT_VERIFIER_LIVE=1` pytest stops with an error.
@@ -81,7 +110,11 @@ system Python lacks pydantic/httpx; the tests then skip with that reason, and wi
 uv run pytest tests/eflint_verifier tests/test_coordinator_eflint.py    # offline
 EFLINT_VERIFIER_LIVE=1 uv run pytest tests/eflint_verifier -v           # + live tests (service on :8100)
 EFLINT_VERIFIER_LIVE=1 EFLINT_VERIFIER_KEEP_RUNS=1 uv run pytest tests/eflint_verifier/test_live_service.py -s
+EFLINT_COUNTEREXAMPLES_WORKER=/absolute/path/to/eflint-webservice uv run pytest tests/eflint_verifier/test_counterexample_replay.py
+uv run pytest tests/test_counterexample_advice.py tests/coordinator/test_counterexamples_ui.py
 ```
+
+The browser check uses an installed Chrome/Chromium with local fixtures and mocked advice.
 
 Tests write their run records to pytest's temporary directory, so normally nothing appears in
 `storage/runs/`. With `EFLINT_VERIFIER_KEEP_RUNS=1` the live tests write to the agent's storage

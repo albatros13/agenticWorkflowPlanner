@@ -44,12 +44,14 @@ UNKNOWN = "unknown"
 
 # What the coordinator answers itself, whichever agents are registered.
 BUILTIN_INTENTS = [
+    "converse_qualification",
     "check_eflint_properties", "accept_eflint_properties",
     "propose_qualification", "repair_qualification", "validate_qualification", "show_qualification",
     NEW_PROJECT, OPEN_PROJECT, LIST_PROJECTS, FIND_PROJECT, PROJECT_STATUS, REVISE_DESCRIPTION,
     DELETE_PROJECT, VERIFY_MODEL, LIST_CAPABILITIES, UNKNOWN,
 ]
 INTENTS = [
+    "show_qualification_conversation",
     "propose_eflint_properties", "revise_eflint_properties", "show_eflint_properties", "validate_eflint_properties",
     "propose_qualification", "repair_qualification", "validate_qualification", "show_qualification",
     *BUILTIN_INTENTS, ENGINEER_PROCESS, GENERATE_PETRI_NET, VERIFY_EFLINT, GENERATE_EFLINT,
@@ -331,7 +333,7 @@ class HeuristicIntentClassifier(IntentClassifier):
         # when it happens to contain "list", "status", "delete", "verify", ...
         command = len(head.split()) <= _MAX_COMMAND_WORDS
 
-        if re.search(r"\b(propose|suggest|draft)\b.*\bqualification\b", head, re.I):
+        if re.search(r"\b(propose|suggest|draft|generate|create)\b.*\bqualification\b", head, re.I):
             return IntentResult(intent="propose_qualification", confidence=0.8)
         if _CAPABILITIES.search(head):
             return IntentResult(intent=LIST_CAPABILITIES, confidence=0.8)
@@ -435,7 +437,9 @@ _GUIDANCE = {
     "propose_eflint_properties": "Translate natural-language temporal properties into LTL for review against the eFLINT specification alone. Includes requests to check that something always, never or eventually holds in eFLINT. This requires no process or qualification rules. New properties must be proposed before checking.",
     "check_eflint_properties": "Rerun an already accepted standalone eFLINT property set; new requirements must use propose_eflint_properties.",
 
-    "propose_qualification": "propose or suggest rules connecting the project's Petri net to its eFLINT specification; this does not activate or verify rules.",
+    "propose_qualification": "Start or resume a guided qualification conversation connecting the project's Petri net to its eFLINT specification. Preserve all opening intentions and constraints; ask about intended mappings before drafting. This does not activate or verify rules.",
+    "converse_qualification": "Discuss intended qualification mappings, preserving the full message. Ordinary replies to an active conversation are routed before classification. Approval activates only the displayed reviewed proposal; corrections require revision.",
+    "show_qualification_conversation": "Read a persisted conversation revision for its project; used internally for resuming, not a new proposal request.",
     "repair_qualification": "revise qualification rules with feedback; set revision=true to edit the current project's rules. A specific proposal can also be repaired with its explicit command and ID.",
     "validate_qualification": "compile a qualification proposal without an AI call.",
     "show_qualification": "display a saved qualification proposal.",

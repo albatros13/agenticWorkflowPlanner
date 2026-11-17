@@ -78,7 +78,7 @@ def explain(saved: dict, selection: ExplainRequest, runs: Path, provider=None) -
         raise ValueError("Select a counterexample.")
     trace = prop.get("traces", [])[selection.trace_index]
     inputs = saved["request"]["inputs"]
-    composed = trace.get("normative") is not None
+    composed = trace.get("normative") is not None and inputs["physical"]["language"] == "petri-net"
     schema_type = AdviceDraft if composed else ExplanationOnly
     # Keep the prompt tied to the checked request, not the project's mutable current sources.
     evidence = {"inputs": inputs, "options": saved["request"].get("options", {}),
@@ -120,5 +120,8 @@ def explain(saved: dict, selection: ExplainRequest, runs: Path, provider=None) -
     except OSError:
         log.warning("Could not cache advice for run %s", selection.run_id)
     finally:
-        temporary.unlink(missing_ok=True)
+        try:
+            temporary.unlink(missing_ok=True)
+        except OSError:
+            pass
     return response

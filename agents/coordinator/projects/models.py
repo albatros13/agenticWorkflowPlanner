@@ -7,6 +7,7 @@ lifecycle ``state`` (an id from ``config/project-states.json``) plus an audit ``
 from __future__ import annotations
 
 from datetime import datetime, timezone
+from typing import Literal
 
 from pydantic import BaseModel, Field
 
@@ -36,17 +37,27 @@ class ProjectRef(BaseModel):
     updated_at: datetime
 
 
+class QualificationConversationRef(BaseModel):
+    revision_id: str
+    status: Literal['active', 'paused', 'cancelled', 'completed'] = 'active'
+    proposal_id: str | None = None
+    artifacts_fingerprint: str
+
+
 class Project(BaseModel):
     id: str
     user_id: str
     name: str
     description: str = ""
+    legal_text: str = ""
+    latest_property_proposal: str | None = None
     state: str  # current lifecycle state id
     created_at: datetime = Field(default_factory=_now)
     updated_at: datetime = Field(default_factory=_now)
     runs: list[str] = Field(default_factory=list)  # run_ids produced by sub-agents
     history: list[HistoryEntry] = Field(default_factory=list)
     tags: list[str] = Field(default_factory=list)
+    qualification_conversation: QualificationConversationRef | None = None
 
     def ref(self) -> ProjectRef:
         return ProjectRef(id=self.id, name=self.name, state=self.state, updated_at=self.updated_at)

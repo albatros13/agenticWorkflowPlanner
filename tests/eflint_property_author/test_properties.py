@@ -109,6 +109,7 @@ def test_review_accept_check_stale_ownership_and_lifecycle(tmp_path):
     assert accepted.agent_result.ok, accepted.reply
     assert accepted.state == 'VERIFIED' and len(calls) == 1
     assert verifier.calls[-1].payload['options']['max_states'] == 0
+    assert verifier.calls[-1].payload['options']['verbose'] is True
     assert verifier.calls[-1].payload['operation'] == 'model-check'
     assert c.handoff.load('p', PROPERTIES_LTL) == response.agent_result.output['ltl']
     assert response.agent_result.output['ltl'] in accepted.reply
@@ -127,11 +128,23 @@ def test_review_accept_check_stale_ownership_and_lifecycle(tmp_path):
     assert 'Original requirements' in chat(c, 'Show eFLINT properties ' + proposal).reply
 
 
-@pytest.mark.parametrize('problem', ['question', 'invalid', 'malformed'])
+def test_open_questions_do_not_block_property_acceptance(tmp_path):
+    draft = copy.deepcopy(DRAFT)
+    draft['questions'] = ['Which flag?']
+    c, _, verifier, _ = coordinator(tmp_path, draft)
+    proposal = chat(c, 'Propose eFLINT properties: Flag stays set')
+    pid = proposal.agent_result.artifacts_ref
+    assert 'Open questions do not block acceptance' in proposal.reply
+    assert 'Accept eFLINT properties ' + pid in proposal.reply
+    accepted = chat(c, 'Accept eFLINT properties ' + pid)
+    assert accepted.agent_result.ok, accepted.reply
+    assert verifier.calls[-1].payload['operation'] == 'model-check'
+    assert json.loads(c.handoff.load('p', PROPERTIES_ACCEPTED))['proposal_id'] == pid
+
+
+@pytest.mark.parametrize('problem', ['invalid', 'malformed'])
 def test_blocking_drafts_are_preserved_and_cannot_run(tmp_path, problem):
     draft = copy.deepcopy(DRAFT)
-    if problem == 'question':
-        draft['questions'] = ['Which flag?']
     if problem == 'malformed':
         draft['properties'][0]['formula'] = {'op': 'Globally', 'operands': []}
     c, author, verifier, _ = coordinator(tmp_path, draft)
@@ -318,8 +331,7 @@ def test_check_failure_retains_exact_formula_and_diagnostic_for_display(tmp_path
     assert result.agent_result.output['property_review'][0]['id'] == 'flag-remains'
 
 
-@pytest.mark.parametrize('diagnostic', ['questions', 'invalid', 'unavailable'])
-def test_active_property_edits_apply_and_check_without_acceptance(tmp_path, diagnostic):
+def test_active_property_edits_apply_and_check_without_acceptance(tmp_path):
     c, author, verifier, _ = coordinator(tmp_path)
     pid = chat(c, 'Propose eFLINT properties: Flag stays set').agent_result.artifacts_ref
     assert not chat(c, 'Accept eFLINT properties ' + pid).needs_input
@@ -329,11 +341,6 @@ def test_active_property_edits_apply_and_check_without_acceptance(tmp_path, diag
     draft['questions'] = ['Should this also hold at all earlier states?']
     author.provider._queues.clear()
     author.provider.register('eflint_property_draft', draft)
-    if diagnostic == 'invalid':
-        verifier.valid = False
-    elif diagnostic == 'unavailable':
-        saved_handle = verifier.handle
-        verifier.handle = lambda request: (_ for _ in ()).throw(ConnectionError('unavailable'))
     calls = len(verifier.calls)
     revised = chat(c, f'Revise eFLINT properties {pid}: eventually holds, bound 2')
     assert not revised.needs_input, revised.reply
@@ -345,19 +352,15 @@ def test_active_property_edits_apply_and_check_without_acceptance(tmp_path, diag
     assert 'Question:' not in revised.reply and 'Accept' not in revised.reply
     shown = chat(c, 'Show eFLINT properties ' + out['id'])
     assert 'Active property set' in shown.reply and 'Accept eFLINT properties' not in shown.reply
-    if diagnostic != 'unavailable':
-        assert len(verifier.calls) == calls + 1
-        assert verifier.calls[-1].payload['operation'] == 'validate'
-    else:
-        verifier.handle = saved_handle
-    # Checking submits the current artifact directly, even if saved diagnostics failed.
+    assert len(verifier.calls) == calls + 1
+    assert verifier.calls[-1].payload['operation'] == 'validate'
     calls = len(verifier.calls)
     checked = chat(c, 'Check eFLINT properties')
     assert len(verifier.calls) == calls + 1
     assert verifier.calls[-1].payload['operation'] == 'model-check'
     assert verifier.calls[-1].payload['analysis'] == out['ltl']
     assert checked.agent_result.output['property_proposal_id'] == out['id']
-    assert checked.needs_input == (diagnostic == 'invalid')
+    assert not checked.needs_input
     again = chat(c, f'Revise eFLINT properties {out["id"]}: use bound 3')
     assert not again.needs_input, again.reply
     assert again.agent_result.output['parent_id'] == out['id']
@@ -368,7 +371,8 @@ def test_active_property_edits_apply_and_check_without_acceptance(tmp_path, diag
     assert c.handoff.snapshot('p') == active
 
 
-@pytest.mark.parametrize('problem', ['empty', 'malformed', 'concurrent', 'retired', 'retired_during', 'deleted'])
+@pytest.mark.parametrize('problem', ['empty', 'malformed', 'invalid', 'unavailable', 'concurrent', 'retired',
+                                     'retired_during', 'deleted'])
 def test_failed_active_property_edits_preserve_current_properties(tmp_path, problem):
     c, author, verifier, _ = coordinator(tmp_path)
     pid = chat(c, 'Propose eFLINT properties: Flag stays set').agent_result.artifacts_ref
@@ -381,6 +385,10 @@ def test_failed_active_property_edits_preserve_current_properties(tmp_path, prob
         draft['properties'][0]['formula'] = {'op': 'Globally', 'operands': []}
     elif problem == 'retired':
         project = c.store.get('u', 'p'); project.state = 'RETIRED'; c.store.save(project)
+    elif problem == 'invalid':
+        verifier.valid = False
+    elif problem == 'unavailable':
+        verifier.handle = lambda request: (_ for _ in ()).throw(ConnectionError('unavailable'))
     author.provider._queues.clear()
     author.provider.register('eflint_property_draft', draft)
     if problem in ('concurrent', 'retired_during', 'deleted'):
@@ -430,3 +438,23 @@ def test_edit_during_property_check_invalidates_older_result(tmp_path):
     assert checked.needs_input and checked.agent_result.output['outdated']
     assert json.loads(c.handoff.load('p', PROPERTIES_ACCEPTED))['proposal_id'] == revised_ids[0]
     assert c.handoff.load('p', PROPERTIES_RESULT) is None
+
+
+@pytest.mark.parametrize('changed', [True, False])
+def test_attached_specification_replacement_invalidates_lifecycle(tmp_path, changed):
+    c, _, _, _ = coordinator(tmp_path)
+    source = MODEL['source'] + ('\nFact extra.' if changed else '')
+    response = chat(c, 'Propose eFLINT properties: Flag stays set\n```eflint\n' + source + '\n```')
+    project = c.store.get('u', 'p')
+    assert c.handoff.load('p', 'spec.eflint').strip() == source.strip()
+    # A replaced specification makes earlier verification obsolete; an identical one does not.
+    assert (project.state != 'VERIFIED') == changed, response.reply
+    assert any(e.action == 'reviseDescription' for e in project.history) == changed
+
+
+def test_attached_specification_rejected_in_retired_project(tmp_path):
+    c, _, _, _ = coordinator(tmp_path)
+    project = c.store.get('u', 'p'); project.state = 'RETIRED'; c.store.save(project)
+    response = chat(c, 'Propose eFLINT properties: Flag stays set\n```eflint\nFact other.\n```')
+    assert response.needs_input
+    assert c.handoff.load('p', 'spec.eflint') == MODEL['source']

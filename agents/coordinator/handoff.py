@@ -12,10 +12,12 @@ user (``spec.eflint``, ``rules.qr``, ``checks.analysis``), so "verify again" nee
 from __future__ import annotations
 
 import os
+import hashlib
 import shutil
 from pathlib import Path
 
 from agents.storage import safe_id, shared_storage
+from agents.file_lock import file_lock
 
 
 BPMN = "model.bpmn"
@@ -28,6 +30,15 @@ PROPERTIES_LTL = "properties.ltl"
 PROPERTIES_ACCEPTED = "properties-accepted.json"
 PROPERTIES_RESULT = "properties-result.json"
 QUALIFICATION_STALE = "qualification-stale.txt"
+WORKBENCH = "workbench.json"
+
+
+def normalized(content: str | None) -> str | None:
+    return content.replace('\r\n', '\n').strip().lstrip('\ufeff').strip() if content is not None else None
+
+
+def revision(content: str | None) -> str:
+    return hashlib.sha256(normalized(content).encode()).hexdigest() if content is not None else 'absent'
 
 
 class ModelHandoff:
@@ -45,28 +56,36 @@ class ModelHandoff:
 
     def save(self, project_id: str, filename: str, content: str) -> None:
         path = self._path(project_id, filename)
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(content, encoding="utf-8")
+        with self.locked(project_id):
+            path.parent.mkdir(parents=True, exist_ok=True)
+            tmp = path.with_suffix(path.suffix + '.tmp')
+            tmp.write_text(content, encoding="utf-8")
+            os.replace(tmp, path)
 
     def load(self, project_id: str, filename: str) -> str | None:
         path = self._path(project_id, filename)
         return path.read_text(encoding="utf-8") if path.exists() else None
 
     def discard(self, project_id: str, filename: str) -> None:
-        self._path(project_id, filename).unlink(missing_ok=True)
+        with self.locked(project_id):
+            self._path(project_id, filename).unlink(missing_ok=True)
+
+    def locked(self, project_id: str):
+        return file_lock(self.root / '.locks' / (safe_id(project_id) + '.lock'))
 
     def snapshot(self, project_id: str) -> tuple:
-        return tuple(self.load(project_id, name) for name in
-                     (BPMN, PNML, PETRI_NET_TEXT, EFLINT, QUALIFICATION, ANALYSIS, QUALIFICATION_STALE,
-                      "qualification-accepted.json", PROPERTIES_LTL, PROPERTIES_ACCEPTED))
+        with self.locked(project_id):
+            return tuple(self.load(project_id, name) for name in
+                         (BPMN, PNML, PETRI_NET_TEXT, EFLINT, QUALIFICATION, ANALYSIS, QUALIFICATION_STALE,
+                          "qualification-accepted.json", PROPERTIES_LTL, PROPERTIES_ACCEPTED))
 
     def invalidate_after_edit(self, project_id: str, filename: str) -> None:
         if filename == BPMN:
             self.discard(project_id, PNML)
             self.discard(project_id, PETRI_NET_TEXT)
-        if filename == EFLINT:
+        if filename in (EFLINT, PROPERTIES_LTL):
             self.discard(project_id, PROPERTIES_RESULT)
-        if self.load(project_id, QUALIFICATION):
+        if filename in (BPMN, PNML, PETRI_NET_TEXT, EFLINT, 'legal_text', 'description') and self.load(project_id, QUALIFICATION):
             self.save(project_id, QUALIFICATION_STALE,
                       f"{filename} changed; reassess qualification rules before verification.")
 
@@ -77,4 +96,5 @@ class ModelHandoff:
         return self.load(project_id, BPMN)
 
     def remove(self, project_id: str) -> None:
-        shutil.rmtree(self._dir(project_id), ignore_errors=True)
+        with self.locked(project_id):
+            shutil.rmtree(self._dir(project_id), ignore_errors=True)

@@ -21,10 +21,11 @@ Natural-language requests such as â€œCheck that the flag always holds in eFLINTâ
 a proposal for review. Acceptance validates again and runs the exact reviewed text.
 `Check` submits the active property text to the verifier directly. Each explicit revision or
 validation creates a new immutable proposal ID. Revising the active set activates the rendered
-revision immediately, without another acceptance step or automatic model check. Questions and
-compilation diagnostics remain recorded but do not block this update. Empty or unrenderable
-revisions leave the active set unchanged. Draft and older-proposal revisions remain drafts.
-Unresolved questions, compilation failures and changed specifications block acceptance.
+revision immediately, without another acceptance step or automatic model check, if it passes
+the same compilation validation as acceptance. Open questions remain recorded but do not block
+this update. Empty, unrenderable or invalid revisions leave the active set unchanged and stay
+drafts. Draft and older-proposal revisions remain drafts. Open questions do not block
+acceptance; compilation failures, empty proposals and changed specifications do.
 A changed specification requires a new proposal and review. Property results do not
 advance the process-verification lifecycle.
 
@@ -88,6 +89,10 @@ Proposal directories contain `proposal.json` and `properties.ltl`. Project hando
 process-compliance `checks.analysis`. Earlier proposals and verifier runs remain available;
 results include the proposal ID and model fingerprint. Results for inputs changed during
 execution are labelled outdated.
+
+Counterexamples also have a selectable eFLINT sequence diagram and a single `.eflint`
+download containing the checked specification followed by its scenario. A concise LLM
+explanation loads afterward; it does not suggest changing the specification or property.
 
 Run offline tests with:
 

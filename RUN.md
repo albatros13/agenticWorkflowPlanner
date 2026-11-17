@@ -279,3 +279,27 @@ Then use `Show`, `Repair`, `Validate`, or `Accept qualification proposal <id>`.
 For repair append `: <clarification>`. Active rules change only on explicit
 acceptance after validation. See [the agent guide](agents/qualification_proposer/README.md)
 for token limits, stale-model handling and optional source text.
+
+### Three-tab workbench
+
+Start the existing coordinator normally, for example:
+
+```bash
+uv run uvicorn agents.coordinator.service:app --port 8070
+```
+
+Open `http://localhost:8070/workbench` for the workbench or `http://localhost:8070/`
+for chat. Use the same User value in both interfaces. Agent and verifier configuration
+is unchanged; no frontend build, database, task queue, or separate web server is needed.
+See [the workbench API and behavior](agents/coordinator/README.md#three-tab-workbench).
+
+The deterministic workbench checks are:
+
+```bash
+.venv/bin/python -m pytest -q tests/coordinator/test_workbench.py tests/coordinator/test_workbench_ui.py
+```
+
+The second test uses Chrome/Chromium, its DevTools pipe, and scripted HTTP responses to
+check desktop and narrow layouts, keyboard interaction, drafts, and both verification flows. FastAPI/HTTP tests
+need local sockets enabled; a sandbox that blocks socket creation can stall TestClient.
+Real model generation and checker availability depend on the configured external services.

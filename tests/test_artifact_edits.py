@@ -298,10 +298,10 @@ def test_edit_does_not_overwrite_concurrent_change(editing, monkeypatch):
 
 
 def test_qualification_edits_use_saved_draft_then_active_proposal(tmp_path):
-    from .qualification_proposer.test_proposals import coordinator, verification_coordinator
+    from .qualification_proposer.test_proposals import coordinator, verification_coordinator, review
     coord, handoff, verifier = coordinator(tmp_path)
     coord = verification_coordinator(coord, verifier)
-    first = coord.handle_message("u", "Propose qualification rules.", project_id="p")
+    first = review(coord)
     draft_id = first.agent_result.artifacts_ref
     edited = coord.handle_message("u", "Change qualification rules: Keep the completion event", project_id="p")
     assert edited.agent_result.ok, edited.reply
@@ -321,9 +321,9 @@ def test_qualification_edits_use_saved_draft_then_active_proposal(tmp_path):
 
 
 def test_fresh_qualification_acceptance_clears_edit_staleness(tmp_path):
-    from .qualification_proposer.test_proposals import coordinator
+    from .qualification_proposer.test_proposals import coordinator, review
     coord, handoff, _ = coordinator(tmp_path)
-    proposed = coord.handle_message("u", "Propose qualification rules.", project_id="p")
+    proposed = review(coord)
     command = "Accept qualification proposal " + proposed.agent_result.artifacts_ref
     coord.handle_message("u", command, project_id="p")
     handoff.save("p", H.QUALIFICATION_STALE, "Reassess")

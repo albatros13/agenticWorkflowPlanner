@@ -30,7 +30,8 @@
       "description": "BPMN 2.0 XML / text_to_bpmn IR / NL text -> ordinary workflow Petri net (PNML) with structural + soundness validation.",
       "transport": "in_process",
       "intents": [
-        "generate_petri_net"
+        "generate_petri_net",
+        "preview_petri_net"
       ],
       "base_url": null,
       "timeout_s": 120
@@ -52,17 +53,20 @@
       "transport": "in_process",
       "intents": [
         "verify_eflint",
-        "explain_counterexample"
+        "list_verification",
+        "show_verification"
       ],
       "base_url": null,
       "timeout_s": 600
     },
     {
       "name": "qualification_proposer",
-      "description": "Propose, repair and validate qualification rules for human review.",
+      "description": "Discuss intended qualification mappings, then propose, repair and validate rules for human review.",
       "transport": "in_process",
       "intents": [
         "propose_qualification",
+        "converse_qualification",
+        "show_qualification_conversation",
         "repair_qualification",
         "validate_qualification",
         "show_qualification"
@@ -78,7 +82,8 @@
         "propose_eflint_properties",
         "revise_eflint_properties",
         "show_eflint_properties",
-        "validate_eflint_properties"
+        "validate_eflint_properties",
+        "manual_eflint_properties"
       ],
       "base_url": null,
       "timeout_s": 300

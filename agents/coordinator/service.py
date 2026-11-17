@@ -12,9 +12,10 @@ from __future__ import annotations
 
 import os
 from pathlib import Path
+from typing import Literal
 
 from fastapi import FastAPI, HTTPException
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
@@ -24,6 +25,9 @@ from agents.eflint_verifier.advice import ExplainRequest
 from .coordinator import Coordinator, CoordinatorResponse
 from .factory import build_coordinator
 from .projects.store import ProjectNotFoundError
+from .artifacts import RevisionConflict
+from .workbench import WorkbenchAction, WorkbenchPatch, ArtifactKind
+from agents.contract.base import AgentError
 
 app = FastAPI(title="Coordinator agent")
 # Built on first use, not at import: importing the module (tests, tooling) must not construct every
@@ -82,7 +86,25 @@ def _project(uid: str, project_id: str):
 
 @app.get("/coordinator/projects/{project_id}")
 def get_project(project_id: str, user_id: str | None = None) -> dict:
-    return _project(_user(user_id), project_id).model_dump(mode="json")
+    project = _project(_user(user_id), project_id)
+    return {**project.model_dump(mode="json"), "artifacts": _get().project_artifacts(project)}
+
+
+class ArtifactImportRequest(BaseModel):
+    kind: Literal["eflint", "petri_net", "bpmn"]
+    source: str = Field(min_length=1, max_length=2_000_000)
+    expected_revision: str | None = None
+
+
+@app.post("/coordinator/projects/{project_id}/artifacts")
+def import_artifact(project_id: str, body: ArtifactImportRequest,
+                    user_id: str | None = None) -> CoordinatorResponse:
+    uid = _user(user_id)
+    _project(uid, project_id)
+    response = _get().import_artifact(uid, project_id, body.kind, body.source, body.expected_revision)
+    if response.needs_input:
+        raise HTTPException(status_code=400 if response.project else 404, detail=response.reply)
+    return response
 
 
 class AdviceSelection(BaseModel):
@@ -108,6 +130,98 @@ def counterexample_advice(project_id: str, run_id: str, body: AdviceSelection,
 def delete_project(project_id: str, user_id: str | None = None) -> dict:
     _get().delete_project(_project(_user(user_id), project_id))
     return {"deleted": project_id}
+
+
+class CreateProjectRequest(BaseModel):
+    name: str = Field(min_length=1, max_length=200)
+    description: str = Field(default='', max_length=2_000_000)
+
+
+class PreviewRequest(BaseModel):
+    source: str | None = Field(default=None, max_length=2_000_000)
+
+
+@app.exception_handler(RevisionConflict)
+async def revision_conflict(request, exc):
+    return JSONResponse(status_code=409, content={'detail': str(exc), 'conflict': True})
+
+
+@app.exception_handler(ProjectNotFoundError)
+async def project_missing(request, exc):
+    return JSONResponse(status_code=404, content={'detail': 'Project not found.'})
+
+
+@app.exception_handler(AgentError)
+async def agent_unavailable(request, exc):
+    return JSONResponse(status_code=503, content={'detail': str(exc)})
+
+
+@app.post('/coordinator/projects')
+def create_project(body: CreateProjectRequest, user_id: str | None = None):
+    if not body.name.strip():
+        raise HTTPException(422, 'Enter a project name.')
+    return _get()._new_project(_user(user_id), {'project_name': body.name.strip(),
+        'process_description': body.description, 'force': True}, '')
+
+
+@app.get('/coordinator/projects/{project_id}/workbench')
+def get_workbench(project_id: str, user_id: str | None = None):
+    try:
+        return _get().workbench(_user(user_id), project_id)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
+
+
+@app.patch('/coordinator/projects/{project_id}/workbench')
+def patch_workbench(project_id: str, body: WorkbenchPatch, user_id: str | None = None):
+    try:
+        return _get().patch_workbench(_user(user_id), project_id, body)
+    except RevisionConflict:
+        raise
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
+
+
+@app.get('/coordinator/projects/{project_id}/artifacts/{kind}')
+def read_artifact(project_id: str, kind: ArtifactKind, user_id: str | None = None):
+    return _get().artifact(_project(_user(user_id), project_id), kind)
+
+
+@app.post('/coordinator/projects/{project_id}/actions')
+def action(project_id: str, body: WorkbenchAction, user_id: str | None = None):
+    try:
+        return _get().typed_action(_user(user_id), project_id, body)
+    except RevisionConflict:
+        raise
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
+
+
+@app.post('/coordinator/projects/{project_id}/petri-net-preview')
+def preview(project_id: str, body: PreviewRequest, user_id: str | None = None):
+    try:
+        return _get().petri_net_preview(_user(user_id), project_id, body.source)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
+
+
+@app.get('/coordinator/projects/{project_id}/verification')
+def verification_history(project_id: str, user_id: str | None = None):
+    return _get().verification_runs(_user(user_id), project_id)
+
+
+@app.get('/coordinator/projects/{project_id}/verification/{run_id}')
+def verification_detail(project_id: str, run_id: str, user_id: str | None = None):
+    _project(_user(user_id), project_id)
+    try:
+        return _get().verification_runs(_user(user_id), project_id, run_id)
+    except KeyError as exc:
+        raise HTTPException(404, 'Verification not found.') from exc
+
+
+@app.get('/workbench')
+def workbench_index() -> FileResponse:
+    return FileResponse(STATIC_DIR / 'workbench' / 'index.html', headers={'Cache-Control': 'no-cache'})
 
 
 @app.get("/")

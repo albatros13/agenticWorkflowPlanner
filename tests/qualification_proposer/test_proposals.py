@@ -2,7 +2,7 @@ import copy
 import json
 import pytest
 from agents.contract import AgentManifest, AgentRequest, AgentResult, AgentRegistry, InProcessAgent
-from agents.qualification_proposer.agent import QualificationProposer, Draft, render
+from agents.qualification_proposer.agent import QualificationProposer, Draft, render, INTENTS
 from agents.text_to_bpmn.pipeline.llm.mock import ScriptedLLMProvider
 from agents.coordinator.coordinator import Coordinator
 from agents.coordinator.projects.json_store import JsonProjectStore
@@ -15,6 +15,22 @@ INPUTS={'physical':{'language':'petri-net','format':'pn','source':'place ready =
         'normative':{'language':'eflint','format':None,'source':'Event register Holds when True.','dependencies':{}},'context':'test','regulatory_text':''}
 DRAFT={'rules':[{'sequence':['finish'],'outputs':[{'operation':'trigger','atom':{'name':'register'}}],'rationale':'Finish registers the case.'}],
        'questions':[], 'coverage':[{'transition':'finish','disposition':'used','reason':'Registers completion'}]}
+
+
+def question(text='Does finish mean that the case is registered?', decisions=None, deferred=None):
+    return dict(phase='questioning', reply='Let’s clarify the intended mapping.', question=text,
+                decisions=decisions or [], deferred_mappings=deferred or [])
+
+
+def review_turn(draft=None):
+    draft = copy.deepcopy(draft or DRAFT)
+    return dict(phase='review', reply='The completion mapping is settled.',
+                review='Finishing the task triggers registration of the case.', draft=draft,
+                decisions=[dict(topic='finish', meaning='Completion registers the case', evidence='User confirmed it')],
+                deferred_mappings=[dict(transitions=[c['transition']], reason=c['reason'])
+                                   for c in draft['coverage'] if c['disposition'] == 'unresolved'])
+
+
 class Verifier:
     def __init__(self): self.calls=[]; self.valid=True
     def manifest(self):
@@ -60,10 +76,11 @@ def test_size_missing_and_wrong_owner(tmp_path,monkeypatch):
 
 def coordinator(tmp_path,draft=None):
     agent,provider,verifier=setup(tmp_path,draft)
+    provider.register('qualification_conversation', [question(), review_turn(draft or DRAFT)])
     class NeverClassify:
         def classify(self,*args,**kwargs): raise AssertionError('Explicit commands must not call AI routing')
     wrapped=InProcessAgent(agent)
-    registry=AgentRegistry({'qualification_proposer':wrapped},{i:'qualification_proposer' for i in ('propose_qualification','show_qualification','repair_qualification','validate_qualification')},{})
+    registry=AgentRegistry({'qualification_proposer':wrapped},{i:'qualification_proposer' for i in INTENTS},{})
     store=JsonProjectStore(tmp_path/'projects')
     project=Project(id='p',user_id='u',name='UWV',description='test',state='VERIFIED')
     store.create(project)
@@ -72,10 +89,20 @@ def coordinator(tmp_path,draft=None):
     c=Coordinator(registry=registry,store=store,handoff=handoff,classifier=NeverClassify(),machine=StateMachine.from_config(Path('config/project-states.json')))
     return c,handoff,verifier
 
+
+def review(c):
+    """Finish the default guided exchange, then inspect its immutable proposal."""
+    first = c.handle_message('u', 'Propose qualification rules.', project_id='p')
+    assert first.agent_result and first.agent_result.ok, first.reply
+    result = c.handle_message('u', 'Finishing registers the case.', project_id='p')
+    assert result.agent_result and result.agent_result.ok, result.reply
+    proposal_id = result.agent_result.output['proposal_id']
+    return c.handle_message('u', 'Show qualification proposal ' + proposal_id, project_id='p')
+
 def test_chat_accept_stale_and_noop(tmp_path):
     c,h,v=coordinator(tmp_path)
     def chat(s): return c.handle_message('u',s,project_id='p')
-    proposal=chat('Propose qualification rules.')
+    proposal=review(c)
     assert proposal.agent_result,proposal.reply
     pid=proposal.agent_result.artifacts_ref
     assert h.load('p','rules.qr') is None
@@ -100,7 +127,7 @@ def test_questions_do_not_block_acceptance(tmp_path, unresolved):
     c,h,v=coordinator(tmp_path,draft)
     if unresolved:
         h.save('p','model.pn',INPUTS['physical']['source']+'transition review: done -> done\n')
-    proposal=c.handle_message('u','Propose qualification rules.',project_id='p')
+    proposal=review(c)
     p=proposal.agent_result.artifacts_ref
     assert 'Open questions do not block acceptance' in proposal.reply
     provider=c.registry.get('qualification_proposer')._handler.provider
@@ -133,7 +160,7 @@ def test_accept_with_questions_still_checks_composition_and_project(tmp_path, co
         draft['rules']=[]
         draft['coverage'][0]['disposition']='unresolved'
     c,h,v=coordinator(tmp_path,draft)
-    proposal=c.handle_message('u','Propose qualification rules.',project_id='p')
+    proposal=review(c)
     if condition=='invalid':
         v.valid=False
     elif condition=='stale':
@@ -153,14 +180,14 @@ def verification_coordinator(c, verifier):
         {'qualification_proposer': c.registry.get('qualification_proposer'),
          'eflint_verifier': InProcessAgent(verifier)},
         {**{i: 'qualification_proposer' for i in
-            ('propose_qualification', 'show_qualification', 'repair_qualification', 'validate_qualification')},
+            INTENTS},
          'verify_eflint': 'eflint_verifier'})
     return Coordinator(registry=registry, store=c.store, handoff=c.handoff,
                        machine=c.machine, classifier=HeuristicIntentClassifier())
 
 def test_verification_recognizes_saved_proposal_then_reuses_accepted_rules(tmp_path):
     c, h, verifier = coordinator(tmp_path)
-    proposal = c.handle_message('u', 'Propose qualification rules.', project_id='p')
+    proposal = review(c)
     pid = proposal.agent_result.artifacts_ref
     assert 'only after acceptance' in proposal.reply
     c = verification_coordinator(c, verifier)
@@ -191,7 +218,7 @@ def test_verification_explains_why_proposal_is_pending(tmp_path, condition, expe
     c, h, verifier = coordinator(tmp_path, draft)
     if condition == 'invalid':
         verifier.valid = False
-    c.handle_message('u', 'Propose qualification rules.', project_id='p')
+    review(c)
     if condition == 'stale':
         h.save('p', 'spec.eflint', 'Event changed Holds when True.')
     c = verification_coordinator(c, verifier)
@@ -295,10 +322,9 @@ def test_output_limit_override(tmp_path,monkeypatch):
     assert calls[0]['max_tokens']==12288
 
 
-@pytest.mark.parametrize('diagnostic', ['questions', 'invalid', 'unavailable'])
-def test_active_rule_edits_apply_without_acceptance_and_remain_editable(tmp_path, diagnostic):
+def test_active_rule_edits_apply_without_acceptance_and_remain_editable(tmp_path):
     c, h, verifier = coordinator(tmp_path)
-    pid = c.handle_message('u', 'Propose qualification rules.', project_id='p').agent_result.artifacts_ref
+    pid = review(c).agent_result.artifacts_ref
     c.handle_message('u', 'Accept qualification proposal ' + pid, project_id='p')
     handler = c.registry.get('qualification_proposer')._handler
     before = (handler.root() / pid / 'proposal.json').read_bytes()
@@ -307,10 +333,6 @@ def test_active_rule_edits_apply_without_acceptance_and_remain_editable(tmp_path
     draft['questions'] = ['Should another transition also map here?']
     handler.provider._queues.clear()
     handler.provider.register('qualification_draft', draft)
-    if diagnostic == 'invalid':
-        verifier.valid = False
-    elif diagnostic == 'unavailable':
-        verifier.handle = lambda request: (_ for _ in ()).throw(ConnectionError('unavailable'))
     calls = len(verifier.calls)
     revised = c.handle_message('u', f'Repair qualification proposal {pid}: use updated', project_id='p')
     assert not revised.needs_input, revised.reply
@@ -324,8 +346,7 @@ def test_active_rule_edits_apply_without_acceptance_and_remain_editable(tmp_path
     shown = c.handle_message('u', 'Show qualification proposal ' + out['id'], project_id='p')
     assert not shown.needs_input and 'These rules are active' in shown.reply
     assert 'Accept qualification proposal' not in shown.reply
-    if diagnostic != 'unavailable':
-        assert len(verifier.calls) == calls + 1  # Generation diagnostics only; no acceptance validation.
+    assert len(verifier.calls) == calls + 1  # Generation diagnostics only; no acceptance validation.
     second = c.handle_message('u', 'Change qualification rules: Keep this mapping', project_id='p')
     assert not second.needs_input, second.reply
     assert second.agent_result.output['parent_id'] == out['id']
@@ -333,17 +354,16 @@ def test_active_rule_edits_apply_without_acceptance_and_remain_editable(tmp_path
     older = c.handle_message('u', f'Repair qualification proposal {pid}: edit older proposal', project_id='p')
     assert older.needs_input and older.agent_result.ok
     assert h.snapshot('p') == active
-    if diagnostic == 'questions':
-        c = verification_coordinator(c, verifier)
-        checked = c.handle_message('u', 'Verify against the eFLINT specification', project_id='p')
-        assert checked.agent_result.ok, checked.reply
-        assert verifier.calls[-1].payload['qualification'] == h.load('p', 'rules.qr')
+    c = verification_coordinator(c, verifier)
+    checked = c.handle_message('u', 'Verify against the eFLINT specification', project_id='p')
+    assert checked.agent_result.ok, checked.reply
+    assert verifier.calls[-1].payload['qualification'] == h.load('p', 'rules.qr')
 
 
-@pytest.mark.parametrize('problem', ['empty', 'malformed', 'concurrent', 'retired'])
+@pytest.mark.parametrize('problem', ['empty', 'malformed', 'invalid', 'unavailable', 'concurrent', 'retired'])
 def test_failed_active_rule_edits_preserve_current_rules(tmp_path, problem):
     c, h, verifier = coordinator(tmp_path)
-    pid = c.handle_message('u', 'Propose qualification rules.', project_id='p').agent_result.artifacts_ref
+    pid = review(c).agent_result.artifacts_ref
     c.handle_message('u', 'Accept qualification proposal ' + pid, project_id='p')
     handler = c.registry.get('qualification_proposer')._handler
     draft = copy.deepcopy(DRAFT)
@@ -354,6 +374,10 @@ def test_failed_active_rule_edits_preserve_current_rules(tmp_path, problem):
         draft['rules'][0]['outputs'] = []
     elif problem == 'retired':
         project = c.store.get('u', 'p'); project.state = 'RETIRED'; c.store.save(project)
+    elif problem == 'invalid':
+        verifier.valid = False
+    elif problem == 'unavailable':
+        verifier.handle = lambda request: (_ for _ in ()).throw(ConnectionError('unavailable'))
     handler.provider._queues.clear()
     handler.provider.register('qualification_draft', draft)
     if problem == 'concurrent':
@@ -367,3 +391,11 @@ def test_failed_active_rule_edits_preserve_current_rules(tmp_path, problem):
     assert response.needs_input
     assert h.load('p', 'rules.qr') == ('newer rules' if problem == 'concurrent' else active)
     assert json.loads(h.load('p', 'qualification-accepted.json'))['proposal_id'] == pid
+
+
+def test_missing_qualification_agent_is_reported_clearly(tmp_path):
+    c, h, _ = coordinator(tmp_path)
+    c.registry = AgentRegistry({}, {}, {})
+    response = c.handle_message('u', 'Propose qualification rules.', project_id='p')
+    assert response.needs_input
+    assert response.reply == 'The qualification proposer is unavailable.'

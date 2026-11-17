@@ -62,3 +62,29 @@ def test_index_page_served():
     resp = TestClient(svc.app).get("/")
     assert resp.status_code == 200
     assert "Coordinator" in resp.text
+
+
+def test_qualification_conversation_uses_existing_chat_endpoint(tmp_path, monkeypatch):
+    from .qualification_proposer.test_proposals import coordinator
+    coord, handoff, verifier = coordinator(tmp_path)
+    monkeypatch.setattr(svc, '_coordinator', coord)
+    with TestClient(svc.app) as client:
+        def chat(text, user='u'):
+            response = client.post('/coordinator/message', json={
+                'text': text, 'user_id': user, 'project_id': 'p'})
+            assert response.status_code == 200
+            return response.json()
+
+        first = chat('Propose qualification rules')
+        assert first['needs_input'] and first['agent_result']['output']['phase'] == 'questioning'
+        assert not verifier.calls
+        detail = client.get('/coordinator/projects/p', params={'user_id': 'u'}).json()
+        assert detail['qualification_conversation']['revision_id'] == first['agent_result']['artifacts_ref']
+        denied = chat('Propose qualification rules', user='another-user')
+        assert denied['needs_input'] and denied['agent_result'] is None
+        review = chat('Yes, finish means registration')
+        assert review['agent_result']['output']['proposal']['validation']['valid']
+        assert handoff.load('p', 'rules.qr') is None
+        accepted = chat('yes, use these rules')
+        assert not accepted['needs_input'] and accepted['state'] == 'MODEL_READY_FOR_VERIFICATION'
+        assert handoff.load('p', 'rules.qr')

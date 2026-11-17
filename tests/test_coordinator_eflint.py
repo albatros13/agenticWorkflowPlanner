@@ -97,7 +97,7 @@ def test_conclusive_verdict_drives_the_lifecycle_and_inputs_are_reused(tmp_path)
 
     resp = coord.handle_message(USER, MESSAGE + "bound 7", project_id=pid)
     assert resp.state == "VERIFIED" and "now VERIFIED" in resp.reply
-    assert service.submitted[0]["options"] == {"max_states": 7}
+    assert service.submitted[0]["options"] == {"max_states": 7, "verbose": True}
     history = coord.store.get(USER, pid).history
     assert [h.action for h in history[-2:]] == ["startVerification", "completeVerificationSuccess"]
     assert coord.handoff.load(pid, H.EFLINT) == NORMS  # kept for the next run

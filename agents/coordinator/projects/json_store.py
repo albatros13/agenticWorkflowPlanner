@@ -17,6 +17,7 @@ import os
 from pathlib import Path
 
 from agents.storage import agent_storage, is_safe_id, safe_id
+from agents.file_lock import file_lock
 
 from .models import Project, ProjectRef
 from .store import ProjectNotFoundError, ProjectStore
@@ -45,11 +46,15 @@ class JsonProjectStore(ProjectStore):
         tmp.write_text(project.model_dump_json(indent=2), encoding="utf-8")
         os.replace(tmp, path)  # atomic on POSIX
 
+    def locked(self, user_id: str, project_id: str):
+        return file_lock(self.root / '.locks' / safe_id(user_id) / (safe_id(project_id) + '.lock'))
+
     def create(self, project: Project) -> Project:
-        path = self._path(project.user_id, project.id)
-        if path.exists():
-            raise FileExistsError(f"Project {project.id!r} already exists for {project.user_id!r}")
-        self._write(project)
+        with self.locked(project.user_id, project.id):
+            path = self._path(project.user_id, project.id)
+            if path.exists():
+                raise FileExistsError(f"Project {project.id!r} already exists for {project.user_id!r}")
+            self._write(project)
         return project
 
     def get(self, user_id: str, project_id: str) -> Project:
@@ -59,7 +64,8 @@ class JsonProjectStore(ProjectStore):
         return Project.model_validate_json(path.read_text(encoding="utf-8"))
 
     def save(self, project: Project) -> Project:
-        self._write(project)
+        with self.locked(project.user_id, project.id):
+            self._write(project)
         return project
 
     def _projects(self, user_id: str) -> list[Project]:
@@ -81,6 +87,7 @@ class JsonProjectStore(ProjectStore):
 
     def delete(self, user_id: str, project_id: str) -> None:
         path = self._path(user_id, project_id)
-        if not path.exists():
-            raise ProjectNotFoundError(f"Project {project_id!r} not found for {user_id!r}")
-        path.unlink()
+        with self.locked(user_id, project_id):
+            if not path.exists():
+                raise ProjectNotFoundError(f"Project {project_id!r} not found for {user_id!r}")
+            path.unlink()

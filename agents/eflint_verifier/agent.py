@@ -94,7 +94,7 @@ _OUTCOME_TEXT = {
 
 def describe(prop: PropertyResult) -> str:
     text = _OUTCOME_TEXT.get(prop.outcome, prop.outcome).format(bound=prop.bound)
-    if prop.witness:
+    if prop.witness and not prop.traces:
         text += ": " + " → ".join(", ".join(step) or "∅" for step in prop.witness)
     return f"'{prop.id}' {text}"
 
@@ -135,7 +135,8 @@ class EflintVerifierHandler(AgentHandler):
                 description="Explain a saved counterexample; suggest process or qualification changes only.",
                 input_schema=ExplainRequest.model_json_schema(),
                 output_schema=AdviceResponse.model_json_schema(),
-            )],
+            ), Capability(intent='list_verification', description='List project-owned verification runs.'),
+               Capability(intent='show_verification', description='Read a project-owned verification run.')],
         )
 
     # --- plumbing --------------------------------------------------------------------------
@@ -155,6 +156,20 @@ class EflintVerifierHandler(AgentHandler):
 
     # --- entry point -----------------------------------------------------------------------
     def handle(self, request: AgentRequest) -> AgentResult:
+        if request.intent in ('list_verification', 'show_verification'):
+            try:
+                if not request.project_id:
+                    raise ValueError('A project is required')
+                if request.intent == 'show_verification':
+                    saved = self.load_run(request.payload['run_id'])
+                    if saved['report'].get('project_id') != request.project_id:
+                        raise ValueError('Verification does not belong to this project')
+                    output = saved
+                else:
+                    output = {'runs': [row for row in self.list_runs() if row.get('project_id') == request.project_id]}
+                return AgentResult(agent=AGENT_NAME, intent=request.intent, output=output)
+            except (ValueError, KeyError, OSError):
+                return self._fail(request.intent, 'Verification not found for this project.')
         if request.intent == EXPLAIN_COUNTEREXAMPLE:
             return self._explain(request)
         if request.intent != VERIFY_EFLINT:
@@ -231,8 +246,9 @@ class EflintVerifierHandler(AgentHandler):
             return self._fail(request.intent, f"{exc.code}: {exc}", output=context, run_id=run_id)
         except Exception:  # keep stack traces out of client responses
             log.exception("eFLINT verification failed (correlation_id=%s)", request.correlation_id)
-            return self._fail(request.intent, "Internal error while calling the eFLINT verifier "
-                                              f"(correlation_id={request.correlation_id}).")
+            message = f"Internal error while calling the eFLINT verifier (correlation_id={request.correlation_id})."
+            self._save(run_id, body, {**context, 'error': {'code': 'internal', 'message': message}})
+            return self._fail(request.intent, message, output=context, run_id=run_id)
 
         context.update(job_id=outcome.job_id, elapsed_s=outcome.elapsed_s)
         if outcome.status != "succeeded":
@@ -301,6 +317,7 @@ class EflintVerifierHandler(AgentHandler):
             error = report.get("error")
             rows.append({
                 "run_id": run.name,
+                "project_id": report.get("project_id"),
                 "operation": report.get("operation", ""),
                 "verdict": report.get("verdict") or ("error" if error else ""),
                 "summary": report.get("summary") or (error or {}).get("message", ""),

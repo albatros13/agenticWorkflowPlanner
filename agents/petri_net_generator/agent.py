@@ -62,7 +62,7 @@ class PetriNetGeneratorHandler(AgentHandler):
                 description="BPMN XML / IR / text -> workflow Petri net (PNML).",
                 input_schema=GenerateRequest.model_json_schema(),
                 output_schema=GenerateResponse.model_json_schema(),
-            )],
+            ), Capability(intent='preview_petri_net', description='Read-only PNML diagram preview.')],
         )
 
     def _runs(self) -> Path:
@@ -72,6 +72,16 @@ class PetriNetGeneratorHandler(AgentHandler):
         return AgentResult(agent=AGENT_NAME, intent=request.intent, status=JobStatus.failed, error=error)
 
     def handle(self, request: AgentRequest) -> AgentResult:
+        if request.intent == 'preview_petri_net':
+            try:
+                from .demo.view import parse_pnml, build_view
+                source = request.payload.get('source')
+                if not isinstance(source, str):
+                    raise ValueError('PNML source is required')
+                return AgentResult(agent=AGENT_NAME, intent=request.intent,
+                    output=build_view(parse_pnml(source), name=request.payload.get('name', '')))
+            except (ValueError, ImportError) as exc:
+                return self._fail(request, str(exc))
         if request.intent != GENERATE_PETRI_NET:
             return self._fail(request, f"Unsupported intent {request.intent!r}; this agent serves "
                                        f"{GENERATE_PETRI_NET!r}.")

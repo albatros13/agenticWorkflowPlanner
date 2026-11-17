@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Workflow workbench</title>
+<link rel="stylesheet" href="/static/workbench/workbench.css">
+<link rel="stylesheet" href="/static/counterexamples.css">
+<link rel="stylesheet" href="https://unpkg.com/bpmn-js@17.11.1/dist/assets/diagram-js.css">
+<link rel="stylesheet" href="https://unpkg.com/bpmn-js@17.11.1/dist/assets/bpmn-js.css">
+</head>
+<body class="wb">
+<header class="toolbar">
+  <label class="sr-only" for="projects">Project</label><select id="projects"><option value="">Select a project</option></select>
+  <nav role="tablist" aria-label="Workbench sections">
+    <button role="tab" id="tab-normative" aria-controls="normative" aria-selected="true" data-tab="normative">Normative</button>
+    <button role="tab" id="tab-physical" aria-controls="physical" aria-selected="false" tabindex="-1" data-tab="physical">Physical</button>
+    <button role="tab" id="tab-qualification" aria-controls="qualification" aria-selected="false" tabindex="-1" data-tab="qualification">Qualification</button>
+  </nav>
+  <details class="menu"><summary aria-label="Workbench menu">⋯</summary><div class="menu-items">
+    <button id="new-project">New project</button><label for="user">User</label><input id="user" value="you@example.com" autocomplete="username">
+    <button id="refresh" data-mutation>Refresh</button><a href="/">Open chat ↗</a>
+    <p id="app-status" class="local-status" role="status" hidden></p>
+  </div></details>
+</header>
+<main id="workspace" inert>
+<section role="tabpanel" id="normative" aria-labelledby="tab-normative" class="workspace-panel">
+  <div class="workspace-bar"><div class="pane-switch" data-panes="normative-panes" aria-label="Normative pane"><button aria-pressed="true" data-pane="0">Legal text</button><button aria-pressed="false" data-pane="1">eFLINT</button></div><button id="open-properties">Properties &amp; checks</button></div>
+  <div class="paired" id="normative-panes" data-active-pane="0">
+    <article class="panel"><div id="legal-editor" class="editor"></div><div class="action-bar"><button data-save="legal_text" data-mutation hidden>Save</button><button data-discard="legal_text" hidden>Discard</button><button class="primary" data-action="generate_eflint" data-mutation>Generate eFLINT</button></div><p id="legal-status" class="local-status" role="status" hidden></p></article>
+    <article class="panel"><div id="eflint-editor" class="editor"></div><div class="action-bar"><button data-save="eflint" data-mutation hidden>Save</button><button data-discard="eflint" hidden>Discard</button></div><p id="eflint-status" class="local-status" role="status" hidden></p></article>
+  </div>
+</section>
+<section role="tabpanel" id="physical" aria-labelledby="tab-physical" class="workspace-panel" hidden>
+  <div class="workspace-bar">
+    <div class="segmented" aria-label="Physical model"><button data-model="bpmn" aria-pressed="true">BPMN</button><button data-model="petri_net" aria-pressed="false">Petri net</button></div>
+    <span id="model-state" class="editor-status"></span>
+    <button id="save-model" data-mutation hidden>Save</button><button id="discard-model" hidden>Discard</button>
+    <div class="spacer"></div><button id="open-description">Description</button><button data-action="translate_bpmn" data-mutation>Translate to Petri net</button>
+    <details class="menu"><summary aria-label="Model menu">⋯</summary><div class="menu-items"><button id="import-model">Import model</button><button id="download-model">Download model</button><button id="fit-model">Fit diagram</button><button id="retry-model">Reload diagram</button><details><summary>Model details &amp; diagnostics</summary><div id="model-diagnostics"></div></details></div></details>
+  </div>
+  <p id="physical-status" class="local-status" role="status" hidden></p>
+  <div id="bpmn-view" class="viewer" aria-label="BPMN diagram" tabindex="0"></div><div id="net-view" class="viewer" aria-label="Petri net diagram" tabindex="0" hidden></div>
+</section>
+<section role="tabpanel" id="qualification" aria-labelledby="tab-qualification" class="workspace-panel" hidden>
+  <div class="workspace-bar"><div id="qualification-prerequisites" class="readiness"></div><div class="spacer"></div><div class="pane-switch" data-panes="qualification-panes" aria-label="Qualification pane"><button aria-pressed="true" data-pane="0">Conversation</button><button aria-pressed="false" data-pane="1">Rules</button></div></div>
+  <div class="paired" id="qualification-panes" data-active-pane="0">
+    <article class="panel conversation-panel"><div class="panel-bar"><h2>Conversation</h2><span id="dialog-status" class="hint"></span><div class="spacer"></div><button data-dialog="start" data-mutation class="primary">Start</button><button data-dialog="resume" data-mutation class="primary" hidden>Resume</button><details class="menu"><summary aria-label="Conversation menu">⋯</summary><div class="menu-items"><button data-dialog="pause" data-mutation hidden>Pause</button><button data-dialog="restart" data-mutation hidden>Restart</button><button data-dialog="cancel" data-mutation hidden>Cancel</button></div></details></div>
+      <p id="qualification-status" class="local-status" role="status" hidden></p><div id="transcript" class="transcript scroll" aria-label="Qualification transcript" tabindex="0"></div>
+      <form id="answer-form"><label class="sr-only" for="answer">Answer or correction</label><textarea id="answer" rows="3" placeholder="Answer or correct a mapping…"></textarea><div class="answer-actions"><button id="answer-back" type="button" data-mutation hidden>Back</button><button id="answer-next" type="button" class="primary" data-mutation hidden>Next</button><button id="answer-send" class="primary" type="submit" data-mutation>Send</button></div><div id="answer-guide" hidden><button id="answer-mode" type="button" data-mutation>Reply freely</button><p class="hint">Answers stay on this device until you choose Send answers.</p></div></form>
+    </article>
+    <article class="panel"><div class="panel-bar"><h2>Rules</h2><span id="rules-state" class="hint"></span><div class="spacer"></div><button id="accept-rules" class="primary" data-mutation hidden>Use these rules</button><button id="open-compliance" class="primary" hidden>Check compliance</button><details class="menu"><summary aria-label="Rules menu">⋯</summary><div class="menu-items"><button id="download-rules">Download rules</button></div></details></div><div id="qualification-review" class="scroll" tabindex="0"></div></article>
+  </div>
+</section>
+<dialog id="properties-drawer" class="large-dialog drawer" aria-labelledby="properties-title">
+  <div class="dialog-bar"><h2 id="properties-title">Properties &amp; checks</h2><div class="segmented" aria-label="Properties view"><button data-property-view="author" aria-pressed="true">Author</button><button data-property-view="results" aria-pressed="false">Results</button><button data-property-view="history" aria-pressed="false">History</button></div><div class="spacer"></div><button data-close="properties-drawer" aria-label="Close properties">Close</button></div>
+  <p id="properties-status" class="local-status" role="status" hidden></p>
+  <div id="property-author" class="overlay-view">
+    <div class="workspace-bar"><div class="pane-switch" data-panes="property-panes" aria-label="Property pane"><button data-pane="0" aria-pressed="true">Requirements</button><button data-pane="1" aria-pressed="false">LTL</button></div></div>
+    <div class="paired" id="property-panes" data-active-pane="0"><article class="panel"><div id="requirements-editor" class="editor"></div><div class="action-bar"><label class="bound" for="property-bound">Bound <input id="property-bound" type="number" min="0" max="2147483647" step="1" value="30" title="Additional transitions; zero checks the initial configuration"></label><button class="primary" data-action="generate_properties" data-mutation>Generate LTL</button></div></article><article class="panel"><div id="ltl-editor" class="editor"></div><div class="action-bar"><button class="primary" id="save-properties" data-mutation hidden>Save properties</button><button id="discard-properties" hidden>Discard</button></div></article></div>
+    <details class="review-details"><summary>Assumptions, provenance &amp; diagnostics</summary><div id="property-review" class="scroll"></div></details>
+  </div>
+  <div id="property-results" class="overlay-view scroll" hidden><div data-verification-result><p class="empty">Run a check or choose a result from History.</p></div></div>
+  <div id="property-history" class="overlay-view scroll" hidden><div data-run-list></div></div>
+  <div class="verification-bar"><details><summary>Check inputs</summary><div data-verification-inputs></div></details><p data-verification-readiness class="hint"></p><button data-check="normative" class="primary" data-mutation>Check properties</button></div>
+</dialog>
+<dialog id="description-drawer" class="large-dialog description-dialog drawer" aria-labelledby="description-title"><div class="dialog-bar"><h2 id="description-title">Description</h2><div class="spacer"></div><button data-close="description-drawer">Close</button></div><div id="description-editor" class="editor"></div><div class="action-bar"><button data-save="description" data-mutation hidden>Save</button><button data-discard="description" hidden>Discard</button><button data-action="generate_bpmn" data-mutation class="primary">Generate BPMN</button></div><p id="description-status" class="local-status" role="status" hidden></p></dialog>
+<dialog id="compliance-dialog" class="large-dialog" aria-labelledby="compliance-title"><div class="dialog-bar"><h2 id="compliance-title">Check compliance</h2><div class="segmented" aria-label="Compliance view"><button data-compliance-view="results" aria-pressed="true">Results</button><button data-compliance-view="history" aria-pressed="false">History</button></div><div class="spacer"></div><button data-close="compliance-dialog">Close</button></div>
+  <p id="compliance-status" class="local-status" role="status" hidden></p><div class="verification-bar"><label class="bound" for="compliance-bound">Bound <input id="compliance-bound" type="number" min="0" max="2147483647" step="1" value="30"></label><details><summary>Check inputs</summary><div data-verification-inputs></div></details><p data-verification-readiness class="hint"></p><button data-check="compliance" class="primary" data-mutation>Check compliance</button></div>
+  <div id="compliance-results" class="overlay-view scroll"><div data-verification-result><p class="empty">Run a check or choose a result from History.</p></div></div><div id="compliance-history" class="overlay-view scroll" hidden><div data-run-list></div></div>
+</dialog>
+</main>
+<dialog id="project-dialog" aria-labelledby="project-title"><form id="project-form"><h2 id="project-title">New project</h2><label for="new-name">Project name</label><input id="new-name" required maxlength="200" placeholder="e.g. Application review"><p id="project-status" class="local-status" role="status" hidden></p><div class="action-bar"><button type="button" data-close="project-dialog">Cancel</button><button type="submit" class="primary">Create project</button></div></form></dialog>
+<script src="https://unpkg.com/bpmn-js@17.11.1/dist/bpmn-navigated-viewer.development.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@viz-js/viz@3/lib/viz-standalone.js"></script>
+<script src="/static/counterexamples.js"></script>
+<script type="module" src="/static/workbench/app.js"></script>
+</body></html>

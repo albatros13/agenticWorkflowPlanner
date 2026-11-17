@@ -25,6 +25,7 @@ from pydantic import BaseModel, Field
 from agents.contract import AgentRequest, AgentResult, AgentRegistry
 from agents.contract.models import JobStatus
 from agents.qualification_proposer.coordinator import QualificationCommands
+from agents.qualification_proposer.chat import QualificationConversationCommands
 from agents.eflint_property_author.coordinator import PropertyCommands
 from agents.eflint_verifier.pnml import normalize_pnml, pn_transitions
 
@@ -34,6 +35,8 @@ from . import handoff as H
 from .handoff import ModelHandoff
 from . import intent as I
 from .counterexamples import CounterexampleCommands
+from .artifacts import ProjectArtifacts
+from .workbench import WorkbenchCommands
 from .intent import HeuristicIntentClassifier, IntentClassifier
 from .projects.models import HistoryEntry, Project, ProjectRef
 from .projects.store import ProjectNotFoundError, ProjectStore
@@ -61,7 +64,7 @@ def _engineer_action(state: str) -> str | None:
 
 
 
-class Coordinator(PropertyCommands, QualificationCommands, CounterexampleCommands):
+class Coordinator(WorkbenchCommands, ProjectArtifacts, PropertyCommands, QualificationCommands, QualificationConversationCommands, CounterexampleCommands):
     def __init__(
         self,
         *,
@@ -85,6 +88,9 @@ class Coordinator(PropertyCommands, QualificationCommands, CounterexampleCommand
     def handle_message(
         self, user_id: str, text: str, *, project_id: str | None = None
     ) -> CoordinatorResponse:
+        conversation = self._qualification_conversation_route(user_id, text, project_id)
+        if conversation is not None:
+            return conversation
         properties = self._property_command(user_id, text, project_id)
         if properties is not None:
             return properties
@@ -102,6 +108,10 @@ class Coordinator(PropertyCommands, QualificationCommands, CounterexampleCommand
         result = edit or self.classifier.classify(prose, context=context)
         intent, slots = result.intent, result.slots
         pid = project_id or slots.get("project_id")
+        if intent == 'show_qualification_conversation':
+            return self._qualification_conversation_route(user_id, 'Resume qualification conversation', pid) or self._reply(
+                self._load(user_id, pid), intent, needs_input=True,
+                reply='There is no qualification conversation to resume. Propose qualification rules to begin.')
         if intent == "propose_eflint_properties":
             command = "Propose eFLINT properties: " + prose
             if attachments.get("eflint"):
@@ -112,12 +122,15 @@ class Coordinator(PropertyCommands, QualificationCommands, CounterexampleCommand
                 reply="Use: Propose eFLINT properties: <requirements>, or Show / Revise / Validate / Accept eFLINT properties <id>, or Check eFLINT properties to rerun an accepted set.")
         if slots.get("revision") and intent in (I.GENERATE_EFLINT, I.ENGINEER_PROCESS, "repair_qualification"):
             return self._edit_artifact(user_id, pid, intent, slots["change_instructions"] if edit else text)
-        if intent == "propose_qualification":
-            source = attachments.get("document", "")
-            command = "Propose qualification rules."
-            if source:
-                command += "\n```regulation\n" + source + "\n```"
-            return self._qualification_command(user_id, command, pid)
+        if intent in ("propose_qualification", "converse_qualification"):
+            project = self._load(user_id, pid)
+            if project is None:
+                return self._no_project(intent)
+            if project.state == 'RETIRED':
+                return self._refused(project, intent, 'Cannot discuss qualification rules in a retired project')
+            ref = project.qualification_conversation
+            return self._advance_qualification_conversation(
+                project, text, fresh=not ref or ref.status in ('completed', 'cancelled'))
         if intent in ("repair_qualification", "validate_qualification", "show_qualification"):
             return CoordinatorResponse(intent=intent, needs_input=True,
                 reply="Use: Show / Repair / Validate qualification proposal <id>; add : clarification for repair.")
@@ -347,8 +360,9 @@ class Coordinator(PropertyCommands, QualificationCommands, CounterexampleCommand
                                reply=f"The model could not be generated: {result.error}")
 
         if self.handoff and result.output.get("bpmn_xml"):
-            self.handoff.save_bpmn(project.id, result.output["bpmn_xml"])
-            self.handoff.discard(project.id, H.PNML)  # the Petri net of the old model is stale
+            if H.normalized(self.handoff.load_bpmn(project.id)) != H.normalized(result.output["bpmn_xml"]):
+                self.handoff.save_bpmn(project.id, result.output["bpmn_xml"])
+                self.handoff.invalidate_after_edit(project.id, H.BPMN)
         if result.artifacts_ref:
             project.runs.append(result.artifacts_ref)
         self._apply(project, I.ENGINEER_PROCESS, action, agent=result.agent, summary="Generated/updated BPMN model")
@@ -451,7 +465,10 @@ class Coordinator(PropertyCommands, QualificationCommands, CounterexampleCommand
             summary = f"Generated Petri net (PNML run {result.artifacts_ref})"
 
         if project and result.ok and self.handoff and out.get("pnml"):
-            self.handoff.save(project.id, H.PNML, out["pnml"])
+            if H.normalized(self.handoff.load(project.id, H.PNML)) != H.normalized(out["pnml"]) or self.handoff.load(project.id, H.PETRI_NET_TEXT):
+                self.handoff.save(project.id, H.PNML, out["pnml"])
+                self.handoff.discard(project.id, H.PETRI_NET_TEXT)
+                self.handoff.invalidate_after_edit(project.id, H.PNML)
         self._record(project, I.GENERATE_PETRI_NET, result, summary)
         return self._reply(project, I.GENERATE_PETRI_NET, reply=reply, agent_result=result,
                            needs_input=not result.ok or out.get("status") == "needs_clarification")
@@ -535,7 +552,9 @@ class Coordinator(PropertyCommands, QualificationCommands, CounterexampleCommand
                                reply="Accepted qualification rules are stale; propose and accept new rules, or supply fresh manual rules.")
         payload = {"physical": physical, "normative": {"language": "eflint", "source": eflint},
                    "qualification": rules}
-        if analysis:
+        if slots.get("operation") == "compliance-check":
+            payload["operation"] = "compliance-check"
+        elif analysis:
             payload["analysis"] = analysis
         payload["options"] = {"verbose": True}
         if isinstance(slots.get("max_states"), int) and slots["max_states"] >= 0:
@@ -543,7 +562,8 @@ class Coordinator(PropertyCommands, QualificationCommands, CounterexampleCommand
         snapshot = store.snapshot(project.id) if store else None
         advice_snapshot = self._counterexample_snapshot(project)
         result = self._invoke(intent, payload, project)
-        out = result.output or {}
+        out = result.output
+        out.update(checked_inputs=payload, checked_options=payload["options"])
 
         if project:
             latest = self._load(user_id, project.id)
@@ -691,7 +711,9 @@ class Coordinator(PropertyCommands, QualificationCommands, CounterexampleCommand
                 reply += " It needs review, so I did not store it as the project's specification." + _top_errors(out)
             elif project and self.handoff and spec:
                 had_rules = self.handoff.load(project.id, H.QUALIFICATION)
-                self.handoff.save(project.id, H.EFLINT, spec)
+                if H.normalized(self.handoff.load(project.id, H.EFLINT)) != H.normalized(spec):
+                    self.handoff.save(project.id, H.EFLINT, spec)
+                    self.handoff.invalidate_after_edit(project.id, H.EFLINT)
                 reply += " It is now the project's specification, ready for eFLINT verification."
                 if had_rules:
                     reply += " Check that the project's qualification rules still match its acts and events."

@@ -1,0 +1,28 @@
+.msg.bot.ce-message { max-width:100%; width:min(900px, 100%); }
+.ce-panel { white-space:normal; width:100%; min-width:0; }
+.ce-panel .bar { gap:8px; flex-wrap:wrap; }
+.ce-panel select { max-width:260px; border:1px solid #cbd5e1; border-radius:5px; padding:4px; background:white; }
+.ce-panel button:disabled { opacity:.5; cursor:default; }
+.ce-scroll { max-height:520px; overflow:auto; }
+.ce-diagram { display:block; width:100%; font:12px system-ui,sans-serif; }
+.ce-diagram text { fill:#334155; }
+.ce-diagram .ce-heading { font-weight:700; font-size:15px; }
+.ce-pair { stroke:#cbd5e1; stroke-dasharray:5 5; }
+.ce-transition { stroke:#475569; stroke-width:1.7; }
+.ce-stutter { stroke:#94a3b8; stroke-dasharray:3 4; }
+.ce-state circle { fill:#fff; stroke:#2563eb; stroke-width:2; }
+.ce-state, .ce-input { cursor:pointer; }
+.ce-state:hover circle, .ce-selected circle, .ce-state:focus circle { fill:#bfdbfe; stroke-width:3; }
+.ce-input:hover text, .ce-input:focus text, .ce-selected text { fill:#1d4ed8; font-weight:600; }
+.ce-violation circle { stroke:#dc2626; fill:#fee2e2; }
+.ce-violation text { fill:#b91c1c; }
+.ce-status, .ce-advice { padding:8px 12px; margin:0; }
+.ce-status:empty, .ce-advice:empty { display:none; }
+.ce-muted, .ce-diagram .ce-muted, .ce-pair-label { color:#64748b; fill:#64748b; font-size:11px; }
+.ce-details { border-top:1px solid #e2e8f0; padding:10px 12px; }
+.ce-details summary { cursor:pointer; color:#475569; }
+.ce-details pre { white-space:pre-wrap; overflow-wrap:anywhere; font:12px/1.5 ui-monospace,monospace; max-height:240px; overflow:auto; }
+.ce-details p, .ce-advice p { margin:4px 0 8px; }
+.ce-advice { border-top:1px solid #e2e8f0; }
+.ce-advice li { margin:5px 0; }
+.ce-advice small { color:#64748b; }
