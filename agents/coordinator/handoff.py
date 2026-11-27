@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import os
 import hashlib
+import json
 import shutil
 from pathlib import Path
 
@@ -35,6 +36,13 @@ WORKBENCH = "workbench.json"
 
 def normalized(content: str | None) -> str | None:
     return content.replace('\r\n', '\n').strip().lstrip('\ufeff').strip() if content is not None else None
+
+
+def record_hash(value) -> str:
+    """Hash for the coordinator's own approval and conversation records (accepted rules, property
+    approvals, conversation artifact snapshots). It must stay byte-identical to the fingerprint
+    those records were first written with, so that saved projects keep matching."""
+    return hashlib.sha256(json.dumps(value, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
 
 
 def revision(content: str | None) -> str:

@@ -6,9 +6,13 @@ import re
 from agents.contract import AgentRequest
 from agents.contract.base import AgentError
 from agents.coordinator import intent as I
-from agents.coordinator.projects.models import HistoryEntry, QualificationConversationRef
+from agents.coordinator.projects.models import HistoryEntry
 
-from .agent import fingerprint
+from agents.coordinator.handoff import record_hash
+
+from . import CommandHandler
+from .qualification import (QualificationConversationRef, conversation_ref, same_inputs, set_conversation_ref,
+                            set_latest_proposal)
 
 
 START = re.compile(
@@ -60,9 +64,14 @@ def explicit_other_task(text, registered):
                for intent in registered if intent not in I.INTENTS)
 
 
-class QualificationConversationCommands:
+class QualificationConversationCommands(CommandHandler):
+    def __init__(self, *, qualification, registered, **dependencies):
+        super().__init__(**dependencies)
+        self.qualification = qualification  # proposal review and adoption
+        self._registered = registered  # intents that interrupt an answer as explicit tasks
+
     def _conversation_result(self, project):
-        ref = project.qualification_conversation
+        ref = conversation_ref(project)
         if ref.revision_id not in project.runs:
             raise ValueError('Conversation revision is not recorded for this project')
         agent = self.registry.get_for_intent('show_qualification_conversation')
@@ -78,9 +87,9 @@ class QualificationConversationCommands:
         return result
 
     def _check_conversation_inputs(self, project, out):
-        if fingerprint(self._qualification_inputs(project, out['inputs']['regulatory_text'])) != out['fingerprint']:
+        if not same_inputs(out['inputs'], self.qualification._qualification_inputs(project, out['inputs']['regulatory_text'])):
             raise ValueError('Conversation is stale because the models or context changed. Start over with the current models.')
-        if fingerprint(self.handoff.snapshot(project.id)) != project.qualification_conversation.artifacts_fingerprint:
+        if record_hash(self.handoff.snapshot(project.id)) != conversation_ref(project).artifacts_fingerprint:
             raise ValueError('Project artifacts changed since this conversation. Start over with the current models.')
 
     def _conversation_status(self, project, status):
@@ -88,13 +97,35 @@ class QualificationConversationCommands:
             latest = self._load(project.user_id, project.id)
             if latest is None or latest.model_dump() != project.model_dump():
                 raise ValueError('Project or conversation changed; resume the current conversation before retrying')
-            project.qualification_conversation.status = status
+            ref = conversation_ref(project)
+            ref.status = status
+            set_conversation_ref(project, ref)
             project.record(HistoryEntry(intent='converse_qualification', summary='Qualification conversation ' + status))
             self.store.save(project)
 
+    def resume(self, user_id, project_id):
+        """Reactivate and redisplay the project's unfinished conversation (the classified
+        ``show_qualification_conversation`` intent); a reply saying so when there is none."""
+        intent = 'converse_qualification'
+        project = self._load(user_id, project_id)
+        try:
+            if project is None:
+                raise ValueError('Select an existing project first')
+            ref = conversation_ref(project)
+            if ref is None or ref.status not in ('active', 'paused'):
+                raise ValueError('There is no unfinished qualification conversation. Propose qualification rules to begin.')
+            if project.state == 'RETIRED':
+                raise ValueError('Cannot discuss qualification rules in a retired project')
+            saved = self._conversation_result(project)
+            self._check_conversation_inputs(project, saved.output)
+            self._conversation_status(project, 'active')
+            return self._conversation_reply(project, saved)
+        except (ValueError, KeyError, AgentError) as exc:
+            return self._reply(project, intent, needs_input=True, reply=str(exc))
+
     def _qualification_conversation_route(self, user_id, text, project_id):
         project = self._load(user_id, project_id)
-        ref = project.qualification_conversation if project else None
+        ref = conversation_ref(project) if project else None
         unfinished = ref is not None and ref.status in ('active', 'paused')
         control = CONTROL.match(text)
         qualified_control = control and (ref or re.search(r'qualification', text, re.I))
@@ -120,7 +151,7 @@ class QualificationConversationCommands:
             # accidentally approve a proposal different from the one just shown.
             direct_review = re.match(r'^\s*(show|accept)\s+qualification\s+proposal\s+([A-Za-z0-9_-]{1,64})\b', text, re.I)
             if unfinished and direct_review and direct_review[2] == ref.proposal_id:
-                return self._qualification_command(user_id, text, project.id, expected_conversation=ref)
+                return self.qualification._qualification_command(user_id, text, project.id, expected_conversation=ref)
             if unfinished and not (start or control or fresh) and explicit_other_task(text, self._registered):
                 # The normal explicit handler reloads the project after this save.
                 self._conversation_status(project, 'paused')
@@ -142,8 +173,7 @@ class QualificationConversationCommands:
                     proposal_id = ref.proposal_id
                     if not proposal_id or proposal_id not in project.runs:
                         raise ValueError('No displayed proposal is available for acceptance')
-                    return self._qualification_command(user_id, 'Accept qualification proposal ' + proposal_id,
-                                                       project.id, expected_conversation=ref)
+                    return self.qualification.accept_proposal(user_id, project.id, proposal_id, expected_conversation=ref)
             return self._advance_qualification_conversation(project, text, fresh=fresh or not unfinished)
         except (ValueError, KeyError, AgentError) as exc:
             return self._reply(project, intent, needs_input=True, reply=str(exc))
@@ -169,7 +199,7 @@ class QualificationConversationCommands:
                     raise ValueError('Project or conversation changed; resume the current conversation before retrying')
                 if old:
                     self._check_conversation_inputs(project, old)
-                inputs = self._qualification_inputs(project, source)
+                inputs = self.qualification._qualification_inputs(project, source)
                 snapshot = self.handoff.snapshot(project.id)
                 before = project.model_dump(mode='json')
             result = agent.invoke(AgentRequest(intent=intent, project_id=project.id, payload={
@@ -186,12 +216,16 @@ class QualificationConversationCommands:
                                        reply='The project or conversation changed while this answer was being processed. '
                                              'The current conversation was preserved. Resume it before replying again.')
                 out = result.output
-                if out['project_id'] != project.id or out['parent_id'] != (old['id'] if old else None) or out['fingerprint'] != fingerprint(inputs):
+                if out['project_id'] != project.id or out['parent_id'] != (old['id'] if old else None) or not same_inputs(out['inputs'], inputs):
                     raise ValueError('Conversation response does not match the requested revision and inputs')
-                latest.qualification_conversation = QualificationConversationRef(
-                    revision_id=out['id'], proposal_id=out['proposal_id'], artifacts_fingerprint=fingerprint(snapshot))
-                self._record(latest, intent, result, ('Qualification proposal ' if out['proposal_id'] else
-                                                    'Qualification conversation ') + out['id'])
+                set_conversation_ref(latest, QualificationConversationRef(
+                    revision_id=out['id'], proposal_id=out['proposal_id'], artifacts_fingerprint=record_hash(snapshot)))
+                if out['proposal_id']:
+                    set_latest_proposal(latest, out['proposal_id'])
+                # The new references are saved explicitly: _record only appends history.
+                self._note(latest, intent, result, ('Qualification proposal ' if out['proposal_id'] else
+                                                  'Qualification conversation ') + out['id'])
+                self.store.save(latest)
                 return self._conversation_reply(latest, result)
         except (ValueError, KeyError, AgentError) as exc:
             return self._reply(project, intent, needs_input=True, reply=str(exc))

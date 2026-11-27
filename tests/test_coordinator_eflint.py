@@ -111,6 +111,33 @@ def test_conclusive_verdict_drives_the_lifecycle_and_inputs_are_reused(tmp_path)
     assert service.submitted[1]["inputs"]["qualification"] == RULES
 
 
+def test_attached_spec_replaces_a_verified_projects_spec_like_an_import(tmp_path):
+    # Second review: the replaced spec was never verified, so the project is no longer VERIFIED.
+    service = FakeService()
+    coord = build(tmp_path, service)
+    pid = project_in(coord, "VERIFIED")
+    coord.handoff.save(pid, H.EFLINT, "Fact old.\n")
+    coord.handoff.save(pid, H.PROPERTIES_RESULT, "{}")
+    resp = coord.handle_message(USER, MESSAGE, project_id=pid)
+    assert resp.agent_result.ok and resp.state == "MODEL_IN_PROGRESS"
+    assert coord.handoff.load(pid, H.EFLINT) == NORMS
+    assert coord.handoff.load(pid, H.PROPERTIES_RESULT) is None  # derived from the old spec
+    assert "reviseDescription" in [h.action for h in coord.store.get(USER, pid).history]
+
+
+def test_verifying_attachments_in_a_retired_project_changes_nothing(tmp_path):
+    service = FakeService()
+    coord = build(tmp_path, service)
+    pid = project_in(coord, "RETIRED")
+    coord.handoff.save(pid, H.EFLINT, "Fact old.\n")
+    resp = coord.handle_message(USER, MESSAGE, project_id=pid)
+    assert service.submitted[0]["inputs"]["normative"]["source"] == NORMS  # checked ad hoc
+    assert "not saved: the project is retired" in resp.reply
+    assert coord.handoff.load(pid, H.EFLINT) == "Fact old.\n"
+    assert coord.handoff.load(pid, H.QUALIFICATION) is None
+    assert coord.store.get(USER, pid).state == "RETIRED"
+
+
 def test_failed_verdict_moves_to_verification_failed(tmp_path):
     coord = build(tmp_path, FakeService(CE))
     pid = project_in(coord, "MODEL_READY_FOR_VERIFICATION")
@@ -169,3 +196,28 @@ def test_petri_net_is_generated_from_the_projects_bpmn_model(tmp_path):
     assert "'Approve' → approve" in resp.reply
     assert coord.handoff.load(pid, H.PNML)  # cached for the next run
     assert resp.state == "MODEL_IN_PROGRESS"  # ad-hoc check: no lifecycle change outside READY
+
+
+@pytest.mark.parametrize("state, after", [("VERIFIED", "MODEL_IN_PROGRESS"), ("RETIRED", "RETIRED")])
+def test_net_from_an_attached_bpmn_replaces_the_projects_model_like_an_import(tmp_path, state, after):
+    # Second review: the net derived from a message's BPMN is not the project's verified model.
+    pytest.importorskip("pm4py")
+    from .petri_net_generator._samples import MINIMAL, XOR
+
+    service = FakeService()
+    coord = build(tmp_path, service, with_petri=True)
+    pid = project_in(coord, state)
+    coord.handoff.save_bpmn(pid, MINIMAL)
+    coord.handoff.save(pid, H.EFLINT, NORMS)
+    coord.handoff.save(pid, H.QUALIFICATION, RULES)
+    message = f"Verify the process against the eFLINT specification\n{XOR}"
+    if state != "RETIRED":
+        # The stored rules were written for the old model: as after an import, they are stale.
+        refused = coord.handle_message(USER, message, project_id=pid)
+        assert refused.needs_input and "rules are stale" in refused.reply and not service.submitted
+        assert refused.state == after and coord.handoff.load(pid, H.PNML)
+    resp = coord.handle_message(USER, message + f"\n```qualification\n{RULES}```", project_id=pid)
+    assert resp.agent_result.ok, resp.reply
+    assert service.submitted[0]["inputs"]["physical"]["format"] == "pnml"
+    assert resp.state == after
+    assert (coord.handoff.load(pid, H.PNML) is None) == (state == "RETIRED")

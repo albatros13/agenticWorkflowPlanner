@@ -73,14 +73,16 @@ results also include the revision ID, input fingerprint, full transcript, and op
 performs one-call drafting for compatible direct clients.
 
 The existing chat endpoint and `reply`, `needs_input`, `agent_result` fields carry this
-flow; no dedicated UI or REST endpoint is needed. `Project.qualification_conversation`
-is an optional reference that defaults to absent for old projects. Conversation revisions
+flow; no dedicated UI or REST endpoint is needed. The project keeps the conversation
+reference in `Project.agent_refs['qualification_proposer']`; projects saved with the older
+`qualification_conversation` field are read unchanged. Conversation revisions
 are immutable `conversation.json` files under the proposer's private runs directory;
 review revisions also contain the existing `proposal.json` and `rules.qr`. Old proposals
 remain usable without migration. Project ownership, revision, inputs and current artifacts
 are checked before advancement and acceptance. Changed models/context/artifacts require
 a fresh conversation. Short filesystem locks protect final compare-and-save operations
-across threads and POSIX workers; provider and validator calls run outside these locks.
+across the threads of one coordinator process (run one worker per storage directory);
+provider and validator calls run outside these locks.
 
 The agent accepts Petri-net `ModelInput` and normative eFLINT `ModelInput` bundles
 (including dependency maps) through the existing agent contract. Chat currently
@@ -124,3 +126,15 @@ The 8,192-token default provides room for explanations and questions. It is a
 maximum, not a target response length. If the error says `output was truncated`,
 increase `QUALIFICATION_MAX_OUTPUT_TOKENS` and restart the coordinator. Provider
 rate/quota errors are separate and cannot be fixed by raising this setting.
+
+## Standalone service
+
+```sh
+uvicorn agents.qualification_proposer.service:app --port 8400
+# or, in its own environment:  cd agents/qualification_proposer && uv sync && uv run uvicorn agents.qualification_proposer.service:app --port 8400
+```
+
+The service serves the shared agent contract. It validates through the eFLINT verifier configured
+in `config/agents.json` (or the file named by `AGENTS_CONFIG`): in-process, or over HTTP when that
+entry says `transport: http`. An unavailable verifier fails validation; the agent never falls back
+to a local verifier. Point the coordinator at the service with `transport: http` and `base_url`.

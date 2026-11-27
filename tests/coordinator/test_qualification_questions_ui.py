@@ -1,7 +1,6 @@
 """Question steps stay local until one explicit, contextualized submission."""
 import json
 import re
-import shutil
 
 import pytest
 
@@ -11,10 +10,7 @@ from tests.eflint_property_author.test_properties import coordinator
 
 
 @pytest.mark.parametrize('viewport', ['1280,720', '390,844'])
-def test_qualification_question_steps(tmp_path, viewport):
-    chrome = shutil.which('google-chrome') or shutil.which('chromium')
-    if not chrome:
-        pytest.skip('Chrome is required')
+def test_qualification_question_steps(tmp_path, viewport, chrome):
     c, *_ = coordinator(tmp_path)
     initial = c.workbench('u', 'p')
     doc = (STATIC_DIR/'workbench/index.html').read_text()

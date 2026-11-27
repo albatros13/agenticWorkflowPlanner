@@ -159,3 +159,12 @@ cython_debug/
 agents/*/storage/*
 !agents/*/storage/README.md
 *.pdf
+
+# Claude Code worktrees: separate checkouts, never part of this repository
+.claude/worktrees/
+
+qualification-rules-branch-review.md
+
+.github
+
+.claude

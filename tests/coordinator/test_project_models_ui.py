@@ -1,17 +1,11 @@
 """Exercise the model import popup in Chrome using the real page and controlled HTTP replies."""
 import re
-import shutil
 import subprocess
-
-import pytest
 
 from agents.coordinator.service import STATIC_DIR
 
 
-def test_project_model_imports_in_chrome(tmp_path):
-    chrome = shutil.which('google-chrome') or shutil.which('chromium') or shutil.which('chromium-browser')
-    if not chrome:
-        pytest.skip('Chrome / Chromium is needed for this browser test')
+def test_project_model_imports_in_chrome(tmp_path, chrome):
     document = (STATIC_DIR / 'index.html').read_text()
     document = re.sub(r'<link[^>]+https://[^>]+>', '', document)
     document = re.sub(r'<script src="https://[^>]+></script>', '', document)

@@ -30,8 +30,7 @@
       "description": "BPMN 2.0 XML / text_to_bpmn IR / NL text -> ordinary workflow Petri net (PNML) with structural + soundness validation.",
       "transport": "in_process",
       "intents": [
-        "generate_petri_net",
-        "preview_petri_net"
+        "generate_petri_net"
       ],
       "base_url": null,
       "timeout_s": 120
@@ -52,9 +51,7 @@
       "description": "Verify a Petri-net process against an eFLINT specification (qualification rules + bounded model/compliance checking). In-process wrapper around the external eflint-model-checking webservice (EFLINT_VERIFIER_URL, default http://127.0.0.1:8100).",
       "transport": "in_process",
       "intents": [
-        "verify_eflint",
-        "list_verification",
-        "show_verification"
+        "verify_eflint"
       ],
       "base_url": null,
       "timeout_s": 600
@@ -82,8 +79,7 @@
         "propose_eflint_properties",
         "revise_eflint_properties",
         "show_eflint_properties",
-        "validate_eflint_properties",
-        "manual_eflint_properties"
+        "validate_eflint_properties"
       ],
       "base_url": null,
       "timeout_s": 300

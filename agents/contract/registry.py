@@ -12,6 +12,7 @@ from pathlib import Path
 from pydantic import BaseModel
 
 from .base import Agent, AgentError, AgentHandler, HttpAgent, InProcessAgent
+from .models import AgentRequest, AgentResult, JobStatus
 
 
 class RegistryError(RuntimeError):
@@ -88,6 +89,18 @@ class AgentRegistry:
     def get_for_intent(self, intent: str) -> Agent | None:
         name = self._intent_map.get(intent)
         return self._agents.get(name) if name else None
+
+    def client(self, intent: str):
+        """A callable that resolves the agent serving ``intent`` when it is called, so an agent's
+        dependency follows this registry's configuration (in-process or HTTP). A missing agent is
+        reported as a failed result; it is never replaced by a local implementation."""
+        def call(request: AgentRequest) -> AgentResult:
+            agent = self.get_for_intent(intent)
+            if agent is None:
+                return AgentResult(agent="registry", intent=request.intent, status=JobStatus.failed,
+                                   error=f"No agent is configured for {intent}")
+            return agent.invoke(request)
+        return call
 
     def intents(self) -> list[str]:
         return sorted(self._intent_map)

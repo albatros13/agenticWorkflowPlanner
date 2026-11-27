@@ -25,6 +25,18 @@ class AgentHandler(abc.ABC):
     def handle(self, request: AgentRequest) -> AgentResult: ...
 
 
+def call_agent(target, request: AgentRequest) -> AgentResult:
+    """Invoke an injected dependency: an :class:`Agent`, an :class:`AgentHandler`, or a callable
+    taking an :class:`AgentRequest` (such as :meth:`AgentRegistry.client`)."""
+    if target is None:
+        raise AgentError(f"No agent is configured for {request.intent}")
+    if hasattr(target, "invoke"):
+        return target.invoke(request)
+    if hasattr(target, "handle"):
+        return target.handle(request)
+    return target(request)
+
+
 class Agent(abc.ABC):
     """A handle the coordinator invokes; hides whether the agent is local or remote."""
 

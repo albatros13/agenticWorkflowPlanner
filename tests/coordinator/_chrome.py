@@ -65,7 +65,7 @@ def run_page(chrome, path, tmp_path, viewport):
         target = command('Target.createTarget', {'url': 'about:blank'}, target=False)['targetId']
         session = command('Target.attachToTarget', {'targetId': target, 'flatten': True}, target=False)['sessionId']
         command('Emulation.setDeviceMetricsOverride', {'width': width, 'height': height, 'deviceScaleFactor': 1, 'mobile': False})
-        command('Page.navigate', {'url': path.as_uri()})
+        command('Page.navigate', {'url': path if isinstance(path, str) else path.as_uri()})  # a URL or a file
         deadline = time.monotonic()+30
         while time.monotonic() < deadline:
             state = evaluate('({result:document.getElementById("browser-result")?.textContent,key:window.keyRequest,capture:window.captureRequest})')

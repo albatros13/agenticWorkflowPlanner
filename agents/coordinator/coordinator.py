@@ -19,17 +19,18 @@ from __future__ import annotations
 import re
 import json
 import uuid
+from contextlib import contextmanager, nullcontext
 
 from pydantic import BaseModel, Field
 
 from agents.contract import AgentRequest, AgentResult, AgentRegistry
 from agents.contract.models import JobStatus
-from agents.qualification_proposer.coordinator import QualificationCommands
-from agents.qualification_proposer.chat import QualificationConversationCommands
-from agents.eflint_property_author.coordinator import PropertyCommands
 from agents.eflint_verifier.pnml import normalize_pnml, pn_transitions
 
 from .cache.base import SemanticProjectCache, SimilarProject
+from .commands.properties import PropertyCommands
+from .commands.qualification import QualificationCommands, conversation_ref, latest_proposal
+from .commands.qualification_chat import QualificationConversationCommands
 from .cache.noop import NoOpSemanticCache
 from . import handoff as H
 from .handoff import ModelHandoff
@@ -64,7 +65,7 @@ def _engineer_action(state: str) -> str | None:
 
 
 
-class Coordinator(WorkbenchCommands, ProjectArtifacts, PropertyCommands, QualificationCommands, QualificationConversationCommands, CounterexampleCommands):
+class Coordinator(WorkbenchCommands, ProjectArtifacts, CounterexampleCommands):
     def __init__(
         self,
         *,
@@ -83,18 +84,30 @@ class Coordinator(WorkbenchCommands, ProjectArtifacts, PropertyCommands, Qualifi
         self.cache = cache or NoOpSemanticCache()
         self.classifier = classifier or HeuristicIntentClassifier()
         self._registered = frozenset(registry.intents())
+        # Dedicated review/chat flows are composed handlers with explicit dependencies.
+        dependencies = dict(store=store, handoff=handoff, registry=registry, machine=self.machine,
+                            load=self._load, reply=self._reply, no_project=self._no_project,
+                            record=self._record, apply=self._apply, note=self._note,
+                            locked=self._locked, inputs_snapshot=self._inputs_snapshot)
+        self.qualification = QualificationCommands(**dependencies)
+        self.qualification_chat = QualificationConversationCommands(
+            qualification=self.qualification, registered=self._registered, **dependencies)
+        self.qualification.chat = self.qualification_chat
+        self.properties = PropertyCommands(counterexample_snapshot=self._counterexample_snapshot,
+                                           remember_counterexample=self._remember_counterexample,
+                                           replace_model=self._replace_model, **dependencies)
 
     # --- public entry point ----------------------------------------------------
     def handle_message(
         self, user_id: str, text: str, *, project_id: str | None = None
     ) -> CoordinatorResponse:
-        conversation = self._qualification_conversation_route(user_id, text, project_id)
+        conversation = self.qualification_chat._qualification_conversation_route(user_id, text, project_id)
         if conversation is not None:
             return conversation
-        properties = self._property_command(user_id, text, project_id)
+        properties = self.properties._property_command(user_id, text, project_id)
         if properties is not None:
             return properties
-        qualification = self._qualification_command(user_id, text, project_id)
+        qualification = self.qualification._qualification_command(user_id, text, project_id)
         if qualification is not None:
             return qualification
         prose, bpmn_xml = I.extract_bpmn_xml(text)
@@ -109,14 +122,9 @@ class Coordinator(WorkbenchCommands, ProjectArtifacts, PropertyCommands, Qualifi
         intent, slots = result.intent, result.slots
         pid = project_id or slots.get("project_id")
         if intent == 'show_qualification_conversation':
-            return self._qualification_conversation_route(user_id, 'Resume qualification conversation', pid) or self._reply(
-                self._load(user_id, pid), intent, needs_input=True,
-                reply='There is no qualification conversation to resume. Propose qualification rules to begin.')
+            return self.qualification_chat.resume(user_id, pid)
         if intent == "propose_eflint_properties":
-            command = "Propose eFLINT properties: " + prose
-            if attachments.get("eflint"):
-                command += "\n```eflint\n" + attachments["eflint"] + "\n```"
-            return self._property_command(user_id, command, pid)
+            return self.properties.propose(user_id, pid, prose, attachments)
         if intent.endswith("_eflint_properties"):
             return self._reply(self._load(user_id, pid), intent, needs_input=True,
                 reply="Use: Propose eFLINT properties: <requirements>, or Show / Revise / Validate / Accept eFLINT properties <id>, or Check eFLINT properties to rerun an accepted set.")
@@ -128,8 +136,8 @@ class Coordinator(WorkbenchCommands, ProjectArtifacts, PropertyCommands, Qualifi
                 return self._no_project(intent)
             if project.state == 'RETIRED':
                 return self._refused(project, intent, 'Cannot discuss qualification rules in a retired project')
-            ref = project.qualification_conversation
-            return self._advance_qualification_conversation(
+            ref = conversation_ref(project)
+            return self.qualification_chat._advance_qualification_conversation(
                 project, text, fresh=not ref or ref.status in ('completed', 'cancelled'))
         if intent in ("repair_qualification", "validate_qualification", "show_qualification"):
             return CoordinatorResponse(intent=intent, needs_input=True,
@@ -206,42 +214,51 @@ class Coordinator(WorkbenchCommands, ProjectArtifacts, PropertyCommands, Qualifi
         if intent == "repair_qualification":
             return self._edit_qualification(project, instructions)
         filename = H.EFLINT if intent == I.GENERATE_EFLINT else H.BPMN
-        current = self.handoff.load(project.id, filename)
+        with self._locked(project):  # read the agent's input together with the snapshot
+            project = self._load(user_id, pid)
+            if project is None:
+                return self._no_project(intent)
+            if project.state == "RETIRED":
+                return self._refused(project, intent, "Cannot edit artifacts in a retired project.")
+            current = self.handoff.load(project.id, filename)
+            before = self._inputs_snapshot(project)
         if not current:
             return self._refused(project, intent, f"This project has no {filename} to edit. Generate it first.")
-        snapshot = self.handoff.snapshot(project.id)
         result = self._invoke(intent, {"current_artifact": current, "run_ids": project.runs,
                                        "change_instructions": instructions}, project)
         if result is None:
             return self._refused(project, intent, "The artifact's agent is unavailable.")
         # A slow agent must not overwrite edits, history or lifecycle changes made while it ran.
-        latest = self._load(user_id, pid)
-        if latest is None:
-            return self._no_project(intent)
-        if (self.handoff.snapshot(project.id) != snapshot or latest.description != project.description
-                or latest.state != project.state):
-            self._record(latest, intent, result, "Edit not applied: project changed during generation")
-            return self._reply(latest, intent, agent_result=result, needs_input=True,
-                               reply="The project changed while this edit was running. Retry against the current artifact.")
-        project = latest
-        out = result.output
-        content = (out.get("files") or {}).get("spec.eflint") if filename == H.EFLINT else out.get("bpmn_xml")
-        # Match each agent's initial generation policy: BPMN diagnostics are
-        # informational; eFLINT must finish its existing check/repair pipeline.
-        valid = result.ok and bool(content) and (filename == H.BPMN or out.get("status") == "succeeded")
-        if not valid:
-            self._record(project, intent, result, "Artifact edit needs review", record_failed_run=True)
-            checks = out.get("validation") or {}
-            details = (result.error or _top_errors(out)
-                       or "; ".join(checks.get("bpmn_errors", []) + checks.get("connectivity_errors", []))
-                       or "Review the returned validation findings.")
-            return self._reply(project, intent, agent_result=result, needs_input=True,
-                               reply=f"The edit could not be applied. The current artifact is unchanged. {details}")
-        self.handoff.save(project.id, filename, content)
-        self.handoff.invalidate_after_edit(project.id, filename)
-        self._apply(project, intent, "reviseDescription", semantics_changed=True,
-                    agent=result.agent, summary=f"Edited {filename}: {instructions}")
-        self._record(project, intent, result, f"Saved edited {filename}")
+        with self._locked(project):
+            latest = self._load(user_id, pid)
+            if latest is None:
+                return self._no_project(intent)
+            if self._inputs_snapshot(latest) != before:
+                self._note(latest, intent, result, "Edit not applied: project changed during generation")
+                self.store.save(latest)
+                return self._reply(latest, intent, agent_result=result, needs_input=True,
+                                   reply="The project changed while this edit was running. Retry against the current artifact.")
+            project = latest
+            out = result.output
+            content = (out.get("files") or {}).get("spec.eflint") if filename == H.EFLINT else out.get("bpmn_xml")
+            # Match each agent's initial generation policy: BPMN diagnostics are
+            # informational; eFLINT must finish its existing check/repair pipeline.
+            valid = result.ok and bool(content) and (filename == H.BPMN or out.get("status") == "succeeded")
+            if not valid:
+                self._note(project, intent, result, "Artifact edit needs review", record_failed_run=True)
+                self.store.save(project)
+                checks = out.get("validation") or {}
+                details = (result.error or _top_errors(out)
+                           or "; ".join(checks.get("bpmn_errors", []) + checks.get("connectivity_errors", []))
+                           or "Review the returned validation findings.")
+                return self._reply(project, intent, agent_result=result, needs_input=True,
+                                   reply=f"The edit could not be applied. The current artifact is unchanged. {details}")
+            self.handoff.save(project.id, filename, content)
+            self.handoff.invalidate_after_edit(project.id, filename)
+            self._apply(project, intent, "reviseDescription", semantics_changed=True,
+                        agent=result.agent, summary=f"Edited {filename}: {instructions}")
+            self._note(project, intent, result, f"Saved edited {filename}")
+            self.store.save(project)
         return self._reply(project, intent, agent_result=result,
                            reply=f"Updated {filename}. Previous verification is outdated.")
 
@@ -253,21 +270,16 @@ class Coordinator(WorkbenchCommands, ProjectArtifacts, PropertyCommands, Qualifi
         proposal_id = None
         if rules and accepted:
             proposal_id = accepted.get("proposal_id")
-            from agents.qualification_proposer.agent import fingerprint
-            if fingerprint(rules) != accepted.get("rules_fingerprint"):
+            if H.record_hash(rules) != accepted.get("rules_fingerprint"):
                 proposal_id = None
         elif not rules:
-            for entry in reversed(project.history):
-                if entry.agent == "qualification_proposer" and entry.summary.startswith("Qualification proposal "):
-                    candidate = entry.summary.removeprefix("Qualification proposal ")
-                    if candidate in project.runs:
-                        proposal_id = candidate
-                        break
+            candidate = latest_proposal(project)
+            proposal_id = candidate if candidate in project.runs else None
         if not proposal_id:
             return self._refused(project, intent, "No saved proposal matches the current qualification rules. "
                                  "Propose qualification rules first, or use Repair qualification proposal <id>: <instructions>.")
-        return self._qualification_command(project.user_id,
-                                          f"Repair qualification proposal {proposal_id}: {instructions}", project.id)
+        return self.qualification.qualification_operation(project.user_id, project.id, "repair", proposal_id,
+                                                          feedback=instructions)
 
     def _list(self, user_id: str) -> CoordinatorResponse:
         refs = self.store.list(user_id)
@@ -334,7 +346,8 @@ class Coordinator(WorkbenchCommands, ProjectArtifacts, PropertyCommands, Qualifi
         note = " Prior verification/approvals were invalidated; re-verification is required." if tr.invalidated else ""
         return self._ok(project, I.REVISE_DESCRIPTION, f"Updated description.{note}")
 
-    def _engineer(self, user_id: str, pid: str | None, slots: dict, text: str) -> CoordinatorResponse:
+    def _engineer(self, user_id: str, pid: str | None, slots: dict, text: str, *,
+                  use_saved_description: bool = False, expected_revisions: dict | None = None) -> CoordinatorResponse:
         description = slots.get("process_description", text)
         project = self._load(user_id, pid)
         if project is None and pid:
@@ -344,6 +357,19 @@ class Coordinator(WorkbenchCommands, ProjectArtifacts, PropertyCommands, Qualifi
             self._apply(project, I.ENGINEER_PROCESS, "createDescription", summary="Captured description")
             self.store.save(project)  # persisted before any early return below
 
+        with self._locked(project):  # read the agent's inputs together with the snapshot
+            project = self._load(user_id, project.id)
+            if project is None:
+                return self._no_project(I.ENGINEER_PROCESS)
+            if expected_revisions is not None:  # the editor's view, checked where inputs are read
+                self._expect_revisions(project, expected_revisions)
+            if use_saved_description:
+                description = project.description
+                if not description.strip():
+                    return self._reply(project, I.ENGINEER_PROCESS, needs_input=True,
+                                       reply="Save a process description first.")
+            payload = {"text": description, "process_name": project.name}
+            before = self._inputs_snapshot(project)
         action = _engineer_action(project.state)
         if action is None or not self.machine.can(project.state, action):
             return self._refused(
@@ -351,7 +377,7 @@ class Coordinator(WorkbenchCommands, ProjectArtifacts, PropertyCommands, Qualifi
                 f"Engineering a model isn't applicable in state {project.state}.",
             )
 
-        result = self._invoke(I.ENGINEER_PROCESS, {"text": description, "process_name": project.name}, project)
+        result = self._invoke(I.ENGINEER_PROCESS, payload, project)
         if result is None:
             return self._refused(project, I.ENGINEER_PROCESS, "The text->BPMN agent is not available.")
         if not result.ok:
@@ -359,14 +385,24 @@ class Coordinator(WorkbenchCommands, ProjectArtifacts, PropertyCommands, Qualifi
             return self._reply(project, I.ENGINEER_PROCESS, agent_result=result,
                                reply=f"The model could not be generated: {result.error}")
 
-        if self.handoff and result.output.get("bpmn_xml"):
-            if H.normalized(self.handoff.load_bpmn(project.id)) != H.normalized(result.output["bpmn_xml"]):
-                self.handoff.save_bpmn(project.id, result.output["bpmn_xml"])
-                self.handoff.invalidate_after_edit(project.id, H.BPMN)
-        if result.artifacts_ref:
-            project.runs.append(result.artifacts_ref)
-        self._apply(project, I.ENGINEER_PROCESS, action, agent=result.agent, summary="Generated/updated BPMN model")
-        self.store.save(project)
+        with self._locked(project):
+            latest = self._load(user_id, project.id)
+            if latest is None:
+                return self._no_project(I.ENGINEER_PROCESS)
+            if self._inputs_snapshot(latest) != before:
+                self._note(latest, I.ENGINEER_PROCESS, result, "Generated BPMN not applied: project changed during generation")
+                self.store.save(latest)
+                return self._reply(latest, I.ENGINEER_PROCESS, agent_result=result, needs_input=True,
+                                   reply=_not_applied("BPMN model", result))
+            project = latest
+            if self.handoff and result.output.get("bpmn_xml"):
+                if H.normalized(self.handoff.load_bpmn(project.id)) != H.normalized(result.output["bpmn_xml"]):
+                    self.handoff.save_bpmn(project.id, result.output["bpmn_xml"])
+                    self.handoff.invalidate_after_edit(project.id, H.BPMN)
+            if result.artifacts_ref:
+                project.runs.append(result.artifacts_ref)
+            self._apply(project, I.ENGINEER_PROCESS, action, agent=result.agent, summary="Generated/updated BPMN model")
+            self.store.save(project)
         self.cache.index_project(project)
         return self._reply(project, I.ENGINEER_PROCESS, agent_result=result,
                            reply=f"Generated a BPMN model for '{project.name}' (now {project.state}).")
@@ -380,15 +416,20 @@ class Coordinator(WorkbenchCommands, ProjectArtifacts, PropertyCommands, Qualifi
         if self.registry.get_for_intent(I.VERIFY_EFLINT) is not None and (
                 (attachments or {}).get("eflint") or (self.handoff and self.handoff.load(project.id, H.EFLINT))):
             return self._verify_eflint(user_id, pid, slots or {}, attachments or {}, bpmn_xml)
+        with self._locked(project):  # read the agent's inputs together with the snapshot
+            project = self._load(user_id, project.id)
+            if project is None:
+                return self._no_project(I.VERIFY_MODEL)
+            payload: dict = {"text": project.description}
+            model = bpmn_xml or (self.handoff.load_bpmn(project.id) if self.handoff else None)
+            if model:
+                payload["bpmn_xml"] = model
+            before = self._inputs_snapshot(project)
         if not self.machine.can(project.state, "startVerification"):
             return self._refused(
                 project, I.VERIFY_MODEL,
                 f"Verification isn't applicable in state {project.state}; mark the model ready first.",
             )
-        payload: dict = {"text": project.description}
-        model = bpmn_xml or (self.handoff.load_bpmn(project.id) if self.handoff else None)
-        if model:
-            payload["bpmn_xml"] = model
         result = self._invoke(I.VERIFY_MODEL, payload, project)
         if result is None:
             return self._refused(
@@ -398,21 +439,32 @@ class Coordinator(WorkbenchCommands, ProjectArtifacts, PropertyCommands, Qualifi
         # A verification agent reports output.verdict = passed | failed; anything else is recorded
         # as an inconclusive run and leaves the lifecycle where it is.
         verdict = (result.output or {}).get("verdict") if result.ok else None
-        if verdict in ("passed", "failed"):
-            self._apply(project, I.VERIFY_MODEL, "startVerification", agent=result.agent,
-                        summary="Started verification")
-            done = "completeVerificationSuccess" if verdict == "passed" else "completeVerificationFailure"
-            self._apply(project, I.VERIFY_MODEL, done, agent=result.agent, summary=f"Verification {verdict}")
+        with self._locked(project):
+            latest = self._load(user_id, project.id)
+            if latest is None:
+                return self._no_project(I.VERIFY_MODEL)
+            if self._inputs_snapshot(latest) != before:
+                self._note(latest, I.VERIFY_MODEL, result, "Verification result is outdated: inputs changed")
+                self.store.save(latest)
+                return self._reply(latest, I.VERIFY_MODEL, agent_result=result, needs_input=True,
+                                   reply="The project changed during verification. This result applies to earlier inputs; verify again.")
+            project = latest
+            if verdict in ("passed", "failed"):
+                self._apply(project, I.VERIFY_MODEL, "startVerification", agent=result.agent,
+                            summary="Started verification")
+                done = "completeVerificationSuccess" if verdict == "passed" else "completeVerificationFailure"
+                self._apply(project, I.VERIFY_MODEL, done, agent=result.agent, summary=f"Verification {verdict}")
+                reply = f"Verification {verdict.upper()}; the project is now {project.state}."
+            else:
+                reply = (f"Verification could not be completed: {result.error}" if not result.ok
+                         else "The verification was inconclusive; the project state is unchanged.")
+                self._note(project, I.VERIFY_MODEL, result, reply)
             self.store.save(project)
-            reply = f"Verification {verdict.upper()}; the project is now {project.state}."
-        else:
-            reply = (f"Verification could not be completed: {result.error}" if not result.ok
-                     else "The verification was inconclusive; the project state is unchanged.")
-            self._record(project, I.VERIFY_MODEL, result, reply)
         return self._reply(project, I.VERIFY_MODEL, reply=reply, agent_result=result,
                            needs_input=verdict != "passed")
 
-    def _petri_net(self, user_id: str, pid: str | None, slots: dict, bpmn_xml: str | None) -> CoordinatorResponse:
+    def _petri_net(self, user_id: str, pid: str | None, slots: dict, bpmn_xml: str | None, *,
+                   expected_revisions: dict | None = None) -> CoordinatorResponse:
         """Forward a BPMN/text -> Petri net job. Source priority: BPMN attached to the message, a
         description in the message, the active project's BPMN model, the project's description.
 
@@ -421,23 +473,33 @@ class Coordinator(WorkbenchCommands, ProjectArtifacts, PropertyCommands, Qualifi
         """
         project = self._load(user_id, pid)
         description = (slots.get("process_description") or "").strip()
-        model = self.handoff.load_bpmn(project.id) if (project and self.handoff) else None
-        if bpmn_xml:
-            payload, source = {"input_type": "bpmn_xml", "bpmn_xml": bpmn_xml}, "the attached BPMN model"
-        elif description:
-            payload, source = {"input_type": "text", "text": description}, "your description"
-        elif model:
-            payload, source = {"input_type": "bpmn_xml", "bpmn_xml": model}, f"the BPMN model of '{project.name}'"
-        elif project and project.description.strip():
-            payload, source = {"input_type": "text", "text": project.description}, \
-                f"the description of '{project.name}'"
-        else:
-            return self._reply(project, I.GENERATE_PETRI_NET, needs_input=True, reply=(
-                "To build a Petri net, paste a BPMN 2.0 model, describe the process "
-                "(e.g. 'Petri net for: ...'), or open a project that has a model."))
-
-        if project:
-            payload["model_name"] = project.name
+        before, foreign = None, False
+        with self._locked(project) if project else nullcontext():  # inputs read with the snapshot
+            if project:
+                project = self._load(user_id, project.id)
+            if project and expected_revisions is not None:  # the editor's view, checked where inputs are read
+                self._expect_revisions(project, expected_revisions)
+            model = self.handoff.load_bpmn(project.id) if (project and self.handoff) else None
+            if bpmn_xml:
+                payload, source = {"input_type": "bpmn_xml", "bpmn_xml": bpmn_xml}, "the attached BPMN model"
+            elif description:
+                payload, source = {"input_type": "text", "text": description}, "your description"
+            elif model:
+                payload, source = {"input_type": "bpmn_xml", "bpmn_xml": model}, f"the BPMN model of '{project.name}'"
+            elif project and project.description.strip():
+                payload, source = {"input_type": "text", "text": project.description}, \
+                    f"the description of '{project.name}'"
+            else:
+                return self._reply(project, I.GENERATE_PETRI_NET, needs_input=True, reply=(
+                    "To build a Petri net, paste a BPMN 2.0 model, describe the process "
+                    "(e.g. 'Petri net for: ...'), or open a project that has a model."))
+            if project:
+                payload["model_name"] = project.name
+                before = self._inputs_snapshot(project)
+                # A net from the message's own BPMN or description replaces the project's model;
+                # one derived from the project's BPMN or description is only a derived view.
+                foreign = (H.normalized(bpmn_xml) != H.normalized(model) if bpmn_xml else
+                           bool(description) and H.normalized(description) != H.normalized(project.description))
         result = self._invoke(I.GENERATE_PETRI_NET, {**payload, "output_formats": ["pnml"]}, project)
         if result is None:
             return self._reply(project, I.GENERATE_PETRI_NET, needs_input=True,
@@ -464,12 +526,26 @@ class Coordinator(WorkbenchCommands, ProjectArtifacts, PropertyCommands, Qualifi
                 reply += " Assumptions: " + "; ".join(out["assumptions"])
             summary = f"Generated Petri net (PNML run {result.artifacts_ref})"
 
-        if project and result.ok and self.handoff and out.get("pnml"):
-            if H.normalized(self.handoff.load(project.id, H.PNML)) != H.normalized(out["pnml"]) or self.handoff.load(project.id, H.PETRI_NET_TEXT):
-                self.handoff.save(project.id, H.PNML, out["pnml"])
-                self.handoff.discard(project.id, H.PETRI_NET_TEXT)
-                self.handoff.invalidate_after_edit(project.id, H.PNML)
-        self._record(project, I.GENERATE_PETRI_NET, result, summary)
+        if project:
+            with self._locked(project):
+                latest = self._load(user_id, project.id)
+                if latest is None:
+                    return self._no_project(I.GENERATE_PETRI_NET)
+                project = latest
+                applies = bool(result.ok and self.handoff and out.get("pnml"))
+                if applies and self._inputs_snapshot(project) != before:
+                    self._note(project, I.GENERATE_PETRI_NET, result,
+                               "Generated Petri net not applied: project changed during generation")
+                    self.store.save(project)
+                    return self._reply(project, I.GENERATE_PETRI_NET, agent_result=result, needs_input=True,
+                                       reply=_not_applied("Petri net", result))
+                if applies and project.state == "RETIRED":
+                    reply += " It was not saved: the project is retired."
+                elif applies:
+                    self._replace_model(project, I.GENERATE_PETRI_NET, H.PNML, out["pnml"], revise=foreign,
+                                        summary=f"Replaced {H.PNML} with a net from {source}")
+                self._note(project, I.GENERATE_PETRI_NET, result, summary)
+                self.store.save(project)
         return self._reply(project, I.GENERATE_PETRI_NET, reply=reply, agent_result=result,
                            needs_input=not result.ok or out.get("status") == "needs_clarification")
 
@@ -494,19 +570,12 @@ class Coordinator(WorkbenchCommands, ProjectArtifacts, PropertyCommands, Qualifi
             return self._reply(project, intent, needs_input=True,
                                reply="The eFLINT verifier agent is not available.")
         store = self.handoff if (project and self.handoff) else None
-        if store:  # remember what the user attached, for "verify again"
-            for kind, filename in _ATTACHMENT_FILES.items():
-                if attachments.get(kind):
-                    store.save(project.id, filename, attachments[kind])
-                    if kind in ("pnml", "pn"):  # one physical model per project
-                        store.discard(project.id, H.PETRI_NET_TEXT if kind == "pnml" else H.PNML)
-                    if kind == "qualification":
-                        store.discard(project.id, "qualification-accepted.json")
-                        store.discard(project.id, H.QUALIFICATION_STALE)
 
         def pick(kind: str) -> tuple[str | None, str]:
             if attachments.get(kind):
                 return attachments[kind], "attached"
+            if kind in ("pnml", "pn") and (attachments.get("pnml") or attachments.get("pn")):
+                return None, ""  # an attached net replaces the stored one in either format
             if store:
                 content = store.load(project.id, _ATTACHMENT_FILES[kind])
                 if content:
@@ -514,40 +583,55 @@ class Coordinator(WorkbenchCommands, ProjectArtifacts, PropertyCommands, Qualifi
             return None, ""
 
         notes: list[str] = []
-        # 1. The physical model: attached/stored Petri net, else derived from a BPMN model.
-        physical, physical_from = None, ""
-        pnml, origin = pick("pnml")
-        pn, pn_origin = pick("pn")
-        if pnml:
-            physical, physical_from = {"language": "petri-net", "format": "pnml", "source": pnml}, f"{origin} Petri net"
-        elif pn:
-            physical, physical_from = {"language": "petri-net", "format": "pn", "source": pn}, f"{pn_origin} Petri net"
-        else:
-            bpmn = bpmn_xml or (store.load_bpmn(project.id) if store else None)
-            if bpmn:
-                generated = self._generate_pnml(project, bpmn)
-                if isinstance(generated, str):
-                    origin = "attached" if bpmn_xml else "the project's"
-                    physical = {"language": "petri-net", "format": "pnml", "source": generated}
-                    physical_from = f"the Petri net generated from {origin} BPMN model"
-                    notes.append("I generated the Petri net from the BPMN model first.")
-                else:
-                    return self._reply(project, intent, needs_input=True, agent_result=generated, reply=(
-                        f"I couldn't derive a Petri net from the BPMN model: {generated.error}"))
+        # 1. The physical model: attached/stored Petri net, else derived from a BPMN model. The
+        # generator call runs without locks and saves its net only if the project is unchanged.
+        generated = generated_from = None
+        if not (pick("pnml")[0] or pick("pn")[0]) and (bpmn_xml or (store and store.load_bpmn(project.id))):
+            generated = self._generate_pnml(project, bpmn_xml)
+            if not isinstance(generated, str):
+                return self._reply(project, intent, needs_input=True, agent_result=generated, reply=(
+                    f"I couldn't derive a Petri net from the BPMN model: {generated.error}"))
+            generated_from = "attached" if bpmn_xml else "the project's"
+            notes.append("I generated the Petri net from the BPMN model first.")
 
-        eflint, eflint_origin = pick("eflint")
-        rules, _ = pick("qualification")
-        analysis, analysis_origin = pick("analysis")
+        before = advice_snapshot = None
+        with self._locked(project) if project else nullcontext():  # inputs read with the snapshot
+            if project:
+                project = self._load(user_id, project.id)
+                if project is None:
+                    return self._no_project(intent)
+                if store and any(attachments.get(kind) for kind in _ATTACHMENT_FILES):
+                    if project.state == "RETIRED":
+                        notes.append("The attached inputs were not saved: the project is retired.")
+                    elif self._store_attachments(project, intent, attachments):
+                        self.store.save(project)
+            physical, physical_from = None, ""
+            pnml, origin = pick("pnml")
+            pn, pn_origin = pick("pn")
+            if generated and not (pnml or pn):  # no project storage: the net exists only here
+                pnml = generated
+            if pnml:
+                physical = {"language": "petri-net", "format": "pnml", "source": pnml}
+                physical_from = (f"the Petri net generated from {generated_from} BPMN model" if pnml == generated
+                                 else f"{origin} Petri net")
+            elif pn:
+                physical, physical_from = {"language": "petri-net", "format": "pn", "source": pn}, f"{pn_origin} Petri net"
+            eflint, eflint_origin = pick("eflint")
+            rules, _ = pick("qualification")
+            analysis, analysis_origin = pick("analysis")
+            if project:
+                before = self._inputs_snapshot(project)
+                advice_snapshot = self._counterexample_snapshot(project)
 
         missing = [label for label, value in (("a process model (PNML / .pn Petri net, or a BPMN model)", physical),
                                               ("an eFLINT specification", eflint),
                                               ("qualification rules", rules)) if not value]
         if missing:
-            pending = self._pending_qualification_reply(project) if not rules and physical and eflint else None
+            pending = self.qualification._pending_qualification_reply(project) if not rules and physical and eflint else None
             return self._reply(project, intent, needs_input=True,
                                reply=pending or self._missing_inputs_reply(missing, physical, eflint))
 
-        if not attachments.get("qualification") and self._qualification_stale(project):
+        if not attachments.get("qualification") and self.qualification._qualification_stale(project):
             return self._reply(project, intent, needs_input=True,
                                reply="Accepted qualification rules are stale; propose and accept new rules, or supply fresh manual rules.")
         payload = {"physical": physical, "normative": {"language": "eflint", "source": eflint},
@@ -559,26 +643,10 @@ class Coordinator(WorkbenchCommands, ProjectArtifacts, PropertyCommands, Qualifi
         payload["options"] = {"verbose": True}
         if isinstance(slots.get("max_states"), int) and slots["max_states"] >= 0:
             payload["options"]["max_states"] = slots["max_states"]
-        snapshot = store.snapshot(project.id) if store else None
-        advice_snapshot = self._counterexample_snapshot(project)
         result = self._invoke(intent, payload, project)
         out = result.output
         out.update(checked_inputs=payload, checked_options=payload["options"])
 
-        if project:
-            latest = self._load(user_id, project.id)
-            if latest is None:
-                return self._no_project(intent)
-            if ((store and store.snapshot(project.id) != snapshot) or latest.description != project.description
-                    or latest.state != project.state):
-                out["outdated"] = True
-                self._remember_counterexample(latest, result, advice_snapshot)
-                self._record(latest, intent, result, "Verification result is outdated: inputs changed")
-                return self._reply(latest, intent, agent_result=result, needs_input=True,
-                                   reply="The project changed during verification. This result applies to earlier inputs; verify again.")
-            project = latest
-
-        self._remember_counterexample(project, result, advice_snapshot)
         if not result.ok:
             reply = f"The eFLINT verification could not be completed: {result.error}"
             summary = f"eFLINT verification error: {result.error}"
@@ -602,26 +670,90 @@ class Coordinator(WorkbenchCommands, ProjectArtifacts, PropertyCommands, Qualifi
             notes.append(f"Petri net names were normalised for the verifier ({shown}); rules and analyses use the new names.")
 
         if project:
-            verdict = out.get("verdict") if result.ok else None
-            if (verdict in ("passed", "failed") and out.get("operation") in ("model-check", "compliance-check")
-                    and self.machine.can(project.state, "startVerification")):
-                if result.artifacts_ref:
-                    project.runs.append(result.artifacts_ref)
-                self._apply(project, intent, "startVerification", agent=result.agent,
-                            summary="Started eFLINT verification")
-                done = "completeVerificationSuccess" if verdict == "passed" else "completeVerificationFailure"
-                self._apply(project, intent, done, agent=result.agent, summary=summary)
+            # Freshness, the counterexample association, lifecycle and history: one critical section.
+            with self._locked(project):
+                latest = self._load(user_id, project.id)
+                if latest is None:
+                    return self._no_project(intent)
+                if self._inputs_snapshot(latest) != before:
+                    out["outdated"] = True
+                    self._remember_counterexample(latest, result, advice_snapshot)
+                    self._note(latest, intent, result, "Verification result is outdated: inputs changed")
+                    self.store.save(latest)
+                    return self._reply(latest, intent, agent_result=result, needs_input=True,
+                                       reply="The project changed during verification. This result applies to earlier inputs; verify again.")
+                project = latest
+                self._remember_counterexample(project, result, advice_snapshot)
+                verdict = out.get("verdict") if result.ok else None
+                if (verdict in ("passed", "failed") and out.get("operation") in ("model-check", "compliance-check")
+                        and self.machine.can(project.state, "startVerification")):
+                    if result.artifacts_ref:
+                        project.runs.append(result.artifacts_ref)
+                    self._apply(project, intent, "startVerification", agent=result.agent,
+                                summary="Started eFLINT verification")
+                    done = "completeVerificationSuccess" if verdict == "passed" else "completeVerificationFailure"
+                    self._apply(project, intent, done, agent=result.agent, summary=summary)
+                    notes.append(f"The project is now {project.state}.")
+                else:
+                    self._note(project, intent, result, summary, record_failed_run=True)
                 self.store.save(project)
-                notes.append(f"The project is now {project.state}.")
-            else:
-                self._record(project, intent, result, summary, record_failed_run=True)
         if notes:
             reply += " " + " ".join(notes)
         return self._reply(project, intent, reply=reply, agent_result=result,
                            needs_input=not result.ok or out.get("verdict") != "passed")
 
-    def _generate_pnml(self, project: Project | None, bpmn_xml: str) -> str | AgentResult:
-        """BPMN -> PNML through the Petri net generator; the PNML, or the failed AgentResult."""
+    def _store_attachments(self, project: Project, intent: str, attachments: dict) -> bool:
+        """Remember what a verify message attached, for "verify again"; whether anything changed.
+
+        Call it inside ``_locked`` on a freshly loaded, non-retired project. Attached models
+        replace the stored ones as an import does. Only in MODEL_READY_FOR_VERIFICATION is the
+        lifecycle kept, because the verification that follows checks exactly these inputs; in
+        later states earlier verification no longer applies. Attached rules are adopted as the
+        accepted rules are."""
+        changed = False
+        revise = not self.machine.can(project.state, "startVerification")
+        # Models first: a replaced model marks the stored rules stale, which rules attached with
+        # it then supersede.
+        for kind in ("eflint", "pnml", "pn", "analysis", "qualification"):
+            filename, content = _ATTACHMENT_FILES[kind], attachments.get(kind)
+            if not content:
+                continue
+            if kind in ("eflint", "pnml", "pn"):
+                changed |= self._replace_model(project, intent, filename, content, revise=revise,
+                                               summary=f"Replaced {filename} with an attached model")
+                continue
+            markers = ("qualification-accepted.json", H.QUALIFICATION_STALE) if kind == "qualification" else ()
+            if H.normalized(self.handoff.load(project.id, filename)) == H.normalized(content) and not any(
+                    self.handoff.load(project.id, name) is not None for name in markers):
+                continue
+            self.handoff.save(project.id, filename, content)
+            for name in markers:  # attached rules replace any accepted proposal and its staleness
+                self.handoff.discard(project.id, name)
+            if kind == "qualification":
+                self._apply(project, intent, "adoptQualificationRules", summary="Adopted attached qualification rules")
+            changed = True
+        return changed
+
+    def _generate_pnml(self, project: Project | None, bpmn_xml: str | None) -> str | AgentResult:
+        """BPMN -> PNML through the Petri net generator; the PNML, or the failed AgentResult.
+
+        Without ``bpmn_xml`` the project's BPMN is used, read together with the snapshot. The
+        generated net is saved only if the project did not change while it was generated."""
+        before, foreign = None, False
+        with self._locked(project) if project else nullcontext():  # inputs read with the snapshot
+            if project:
+                project = self._load(project.user_id, project.id)
+                if project is None:
+                    return AgentResult(agent="coordinator", intent=I.GENERATE_PETRI_NET, status=JobStatus.failed,
+                                       error="the project no longer exists")
+                stored_bpmn = self.handoff.load_bpmn(project.id) if self.handoff else None
+                foreign = bpmn_xml is not None and H.normalized(bpmn_xml) != H.normalized(stored_bpmn)
+                if bpmn_xml is None:
+                    bpmn_xml = stored_bpmn
+                before = self._inputs_snapshot(project)
+        if not bpmn_xml:
+            return AgentResult(agent="coordinator", intent=I.GENERATE_PETRI_NET, status=JobStatus.failed,
+                               error="the project has no BPMN model")
         payload = {"input_type": "bpmn_xml", "bpmn_xml": bpmn_xml, "output_formats": ["pnml"]}
         if project:
             payload["model_name"] = project.name
@@ -637,9 +769,28 @@ class Coordinator(WorkbenchCommands, ProjectArtifacts, PropertyCommands, Qualifi
                     else "the BPMN model is ambiguous; generate the Petri net first to answer its questions")})
             return result
         if project and self.handoff:
-            self.handoff.save(project.id, H.PNML, pnml)
-            if result.artifacts_ref:
-                project.runs.append(result.artifacts_ref)
+            with self._locked(project):
+                latest = self._load(project.user_id, project.id)
+                if latest is None:
+                    return result.model_copy(update={"status": JobStatus.failed,
+                                                     "error": "the project was deleted while its Petri net was generated"})
+                if self._inputs_snapshot(latest) != before:
+                    self._note(latest, I.GENERATE_PETRI_NET, result,
+                               "Generated Petri net not applied: project changed during generation")
+                    self.store.save(latest)
+                    return result.model_copy(update={"status": JobStatus.failed, "error": (
+                        "the project changed while its Petri net was being generated, so it was not saved; verify again")})
+                if latest.state == "RETIRED":
+                    return pnml  # used for this check only; a retired project is not changed
+                if foreign:  # a net from a BPMN attached to the message replaces the project's model
+                    self._replace_model(latest, I.GENERATE_PETRI_NET, H.PNML, pnml,
+                                        revise=not self.machine.can(latest.state, "startVerification"),
+                                        summary=f"Replaced {H.PNML} with a net from an attached BPMN model")
+                else:
+                    self.handoff.save(project.id, H.PNML, pnml)
+                if result.artifacts_ref:
+                    latest.runs.append(result.artifacts_ref)
+                self.store.save(latest)
         return pnml
 
     def _missing_inputs_reply(self, missing: list[str], physical: dict | None, eflint: str | None) -> str:
@@ -661,19 +812,24 @@ class Coordinator(WorkbenchCommands, ProjectArtifacts, PropertyCommands, Qualifi
         return reply
 
     # --- eFLINT authoring ------------------------------------------------------------------
-    def _generate_eflint(self, project: Project | None, slots: dict, prose: str, attachments: dict) -> CoordinatorResponse:
-        """Formalise regulatory text as eFLINT. Source priority: a pasted document, text after a
-        colon, a named library document, the message itself when it is long enough to be the text.
+    def _generate_eflint(self, project: Project | None, slots: dict, prose: str, attachments: dict, *,
+                         use_saved_legal_text: bool = False, expected_revisions: dict | None = None) -> CoordinatorResponse:
+        """Formalise regulatory text as eFLINT. Source priority: the project's saved legal text when
+        ``use_saved_legal_text``, a pasted document, text after a colon, a named library document,
+        the message itself when it is long enough to be the text.
 
         A specification that passes its checks becomes the project's spec for ``verify_eflint``;
-        one that needs review is returned but never replaces it. A derived artifact: recorded in
-        the history, no lifecycle change.
+        one that needs review is returned but never replaces it. Replacing the stored spec revises
+        the project like an import or edit does (``reviseDescription`` with changed semantics), so
+        earlier verification no longer applies.
         """
         intent = I.GENERATE_EFLINT
         ref = I.clean_document_ref(slots.get("document_ref") or "")
         text = attachments.get("document") or I.text_after_colon(prose)
         payload: dict = {}
-        if text:
+        if use_saved_legal_text:
+            source = "your text"  # read from the project together with the snapshot, below
+        elif text:
             payload["text"], source = text, "your text"
         elif ref:
             doc = self._resolve_document(project, intent, ref)
@@ -693,31 +849,63 @@ class Coordinator(WorkbenchCommands, ProjectArtifacts, PropertyCommands, Qualifi
             payload["title"] = slots["title"]
         if attachments.get("eflint"):
             payload["base_spec"] = attachments["eflint"]
-        if project and project.description.strip():
-            payload["domain_context"] = project.description
+        before = None
+        with self._locked(project) if project else nullcontext():  # inputs read with the snapshot
+            if project:
+                project = self._load(project.user_id, project.id)
+                if project is None:
+                    return self._no_project(intent)
+                if expected_revisions is not None:  # the editor's view, checked where inputs are read
+                    self._expect_revisions(project, expected_revisions)
+                if project.state == "RETIRED":
+                    return self._refused(project, intent, "Cannot replace the specification in a retired project.")
+                if use_saved_legal_text:
+                    payload["text"] = project.legal_text
+                if project.description.strip():
+                    payload["domain_context"] = project.description
+                before = self._inputs_snapshot(project)
+        if use_saved_legal_text and not (payload.get("text") or "").strip():
+            return self._reply(project, intent, needs_input=True, reply="Save legal text first.")
 
         result = self._invoke(intent, payload, project)
         if result is None:
             return self._reply(project, intent, needs_input=True, reply="The eFLINT generator agent is not available.")
         out = result.output or {}
+        spec = (out.get("files") or {}).get("spec.eflint") if result.ok else None
         if not result.ok:
             reply = f"The eFLINT specification could not be generated from {source}: {result.error}"
             summary = f"eFLINT generation failed: {result.error}"
         else:
             reply = f"Generated an eFLINT specification from {source}: {_check_summary(out)}."
             summary = f"Generated eFLINT specification ({out.get('status')}, run {result.artifacts_ref})"
-            spec = (out.get("files") or {}).get("spec.eflint")
             if out.get("status") != "succeeded":
                 reply += " It needs review, so I did not store it as the project's specification." + _top_errors(out)
-            elif project and self.handoff and spec:
-                had_rules = self.handoff.load(project.id, H.QUALIFICATION)
-                if H.normalized(self.handoff.load(project.id, H.EFLINT)) != H.normalized(spec):
-                    self.handoff.save(project.id, H.EFLINT, spec)
-                    self.handoff.invalidate_after_edit(project.id, H.EFLINT)
-                reply += " It is now the project's specification, ready for eFLINT verification."
-                if had_rules:
-                    reply += " Check that the project's qualification rules still match its acts and events."
-        self._record(project, intent, result, summary)
+        if project:
+            with self._locked(project):
+                latest = self._load(project.user_id, project.id)
+                if latest is None:
+                    return self._no_project(intent)
+                project = latest
+                applies = bool(self.handoff and spec and out.get("status") == "succeeded")
+                if applies and self._inputs_snapshot(project) != before:
+                    self._note(project, intent, result, "Generated eFLINT not applied: project changed during generation")
+                    self.store.save(project)
+                    return self._reply(project, intent, agent_result=result, needs_input=True,
+                                       reply=_not_applied("eFLINT specification", result))
+                if applies:
+                    had_rules = self.handoff.load(project.id, H.QUALIFICATION)
+                    reply += " It is now the project's specification, ready for eFLINT verification."
+                    if H.normalized(self.handoff.load(project.id, H.EFLINT)) != H.normalized(spec):
+                        self.handoff.save(project.id, H.EFLINT, spec)
+                        self.handoff.invalidate_after_edit(project.id, H.EFLINT)
+                        revised = self._apply(project, intent, "reviseDescription", semantics_changed=True,
+                                              agent=result.agent, summary="Replaced eFLINT specification")
+                        if revised.invalidated:
+                            reply += " Earlier verification no longer applies."
+                    if had_rules:
+                        reply += " Check that the project's qualification rules still match its acts and events."
+                self._note(project, intent, result, summary)
+                self.store.save(project)
         return self._reply(project, intent, reply=reply, agent_result=result,
                            needs_input=not result.ok or out.get("status") != "succeeded")
 
@@ -908,14 +1096,41 @@ class Coordinator(WorkbenchCommands, ProjectArtifacts, PropertyCommands, Qualifi
 
     def _record(self, project: Project | None, intent: str, result: AgentResult, summary: str, *,
                 runs: bool = True, record_failed_run: bool = False) -> None:
-        """Note an agent call in the project's history (and its run, if it produced one) and save.
+        """Append an agent call (and its run) to the *stored* project's history and save.
+
+        Only the history entry and run are added: other changes on ``project`` are never saved
+        here, so a stale copy cannot overwrite newer work. A deleted project is not recreated.
         Agent calls outside a project (``project is None``) leave no trace in any project."""
         if project is None:
             return
+        with self.store.locked(project.user_id, project.id):
+            latest = self._load(project.user_id, project.id)
+            if latest is None:
+                return
+            self._note(latest, intent, result, summary, runs=runs, record_failed_run=record_failed_run)
+            self.store.save(latest)
+        project.history, project.runs, project.updated_at = latest.history, latest.runs, latest.updated_at
+
+    @staticmethod
+    def _note(project: Project, intent: str, result: AgentResult, summary: str, *,
+              runs: bool = True, record_failed_run: bool = False) -> None:
+        """Add an agent call to ``project``'s history in memory; the caller saves it."""
         if runs and result.artifacts_ref and (result.ok or record_failed_run):
             project.runs.append(result.artifacts_ref)
         project.record(HistoryEntry(intent=intent, agent=result.agent, summary=summary))
-        self.store.save(project)
+
+    @contextmanager
+    def _locked(self, project: Project):
+        """The project lock, then the hand-off lock: the one order used everywhere."""
+        with self.store.locked(project.user_id, project.id), (
+                self.handoff.locked(project.id) if self.handoff else nullcontext()):
+            yield
+
+    def _inputs_snapshot(self, project: Project) -> tuple:
+        """What a slow agent call depends on. Take it in the same locked section in which the
+        agent's inputs are read, and compare it again before committing the result."""
+        return (project.state, project.description, project.legal_text,
+                self.handoff.snapshot(project.id) if self.handoff else None)
 
     def _reply(self, project: Project | None, intent: str, *, reply: str, needs_input: bool = False,
                agent_result: AgentResult | None = None) -> CoordinatorResponse:
@@ -973,6 +1188,13 @@ class Coordinator(WorkbenchCommands, ProjectArtifacts, PropertyCommands, Qualifi
 
 _ATTACHMENT_FILES = {"eflint": H.EFLINT, "qualification": H.QUALIFICATION, "analysis": H.ANALYSIS,
                      "pnml": H.PNML, "pn": H.PETRI_NET_TEXT}
+
+
+def _not_applied(what: str, result: AgentResult) -> str:
+    """The reply when a slow agent result arrives after its inputs changed."""
+    run = f" (run {result.artifacts_ref})" if result.artifacts_ref else ""
+    return (f"Saved as draft; project changed. The project changed while the {what} was being generated, "
+            f"so the result was not applied. It is kept as a draft{run}; generate again to use the current inputs.")
 
 
 def _transition_names(physical: dict) -> list[str]:

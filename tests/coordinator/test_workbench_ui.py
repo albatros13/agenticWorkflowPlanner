@@ -1,7 +1,6 @@
 """Exercise the actual workbench modules in Chrome with controlled API responses."""
 import json
 import re
-import shutil
 
 import pytest
 
@@ -14,10 +13,7 @@ from tests.eflint_verifier._fake_service import NORMS
 
 
 @pytest.mark.parametrize('viewport', ['1280,720', '1366,768', '1920,1080', '390,844'])
-def test_three_tab_workbench_in_chrome(tmp_path, viewport):
-    chrome = shutil.which('google-chrome') or shutil.which('chromium')
-    if not chrome:
-        pytest.skip('Chrome is required')
+def test_three_tab_workbench_in_chrome(tmp_path, viewport, chrome):
     c, *_ = coordinator(tmp_path)
     initial = c.workbench('u', 'p')
     initial['drafts']['bpmn'] = {'source': '<definitions id="preserved"/>', 'base_revision': 'absent'}

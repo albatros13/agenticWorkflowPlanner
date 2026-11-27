@@ -218,7 +218,6 @@ def test_upload_from_a_project_is_noted_in_its_history(coordinator):
 
 def test_generated_spec_becomes_the_projects_spec_for_verification(coordinator):
     pid = project_with(coordinator)
-    state = coordinator.store.get(USER, pid).state
 
     resp = coordinator.handle_message(USER, "Generate eFLINT: " + TEXT, project_id=pid)
 
@@ -227,7 +226,9 @@ def test_generated_spec_becomes_the_projects_spec_for_verification(coordinator):
     stored = coordinator.handoff.load(pid, H.EFLINT)
     assert stored == resp.agent_result.output["files"]["spec.eflint"]
     project = coordinator.store.get(USER, pid)
-    assert project.state == state and resp.agent_result.artifacts_ref in project.runs
+    # A changed specification revises the project exactly as an import or edit does (review B2).
+    assert project.state == "MODEL_IN_PROGRESS" and resp.agent_result.artifacts_ref in project.runs
+    assert project.history[-2].action == "reviseDescription"
 
     resp = coordinator.handle_message(USER, "validate the eflint specification", project_id=pid)
     assert resp.intent == I.VALIDATE_EFLINT and resp.reply.startswith("The project's eFLINT specification is valid")

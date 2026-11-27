@@ -3,6 +3,7 @@ import pytest
 
 from agents.contract import AgentRegistry
 from agents.coordinator import handoff as H
+from agents.coordinator.commands.qualification import conversation_ref
 from agents.coordinator.coordinator import Coordinator
 from agents.coordinator.projects.json_store import JsonProjectStore
 from agents.coordinator.state.machine import StateMachine
@@ -155,7 +156,7 @@ def test_imported_models_feed_qualification_and_changes_pause_it(tmp_path):
     assert inputs['normative']['source'] == EFLINT and inputs['physical']['source'] == PN
     changed = EFLINT + 'Fact other Identified by String.\n'
     assert not c.import_artifact('u', 'p', 'eflint', changed).needs_input
-    assert c.store.get('u', 'p').qualification_conversation.status == 'paused'
+    assert conversation_ref(c.store.get('u', 'p')).status == 'paused'
     assert len(provider.calls) == 1 and not verifier.calls
     assert 'stale' in chat('Resume qualification conversation').reply
     fresh = chat('Start over')

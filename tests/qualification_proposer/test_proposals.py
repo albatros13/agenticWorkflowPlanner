@@ -116,7 +116,7 @@ def test_chat_accept_stale_and_noop(tmp_path):
     assert h.load('p','rules.qr')
     assert 'already active' in chat('Accept qualification proposal '+pid).reply
     h.save('p','spec.eflint','Event another Holds when True.')
-    assert c._qualification_stale(c.store.get('u','p'))
+    assert c.qualification._qualification_stale(c.store.get('u','p'))
     assert 'stale' in chat('Accept qualification proposal '+pid).reply
 
 @pytest.mark.parametrize('unresolved', [False, True])
@@ -341,7 +341,7 @@ def test_active_rule_edits_apply_without_acceptance_and_remain_editable(tmp_path
     assert json.loads(h.load('p', 'qualification-accepted.json'))['proposal_id'] == out['id']
     assert out['draft']['questions'] == draft['questions']
     assert (handler.root() / pid / 'proposal.json').read_bytes() == before
-    assert not c._qualification_stale(c.store.get('u', 'p'))
+    assert not c.qualification._qualification_stale(c.store.get('u', 'p'))
     assert 'Question:' not in revised.reply
     shown = c.handle_message('u', 'Show qualification proposal ' + out['id'], project_id='p')
     assert not shown.needs_input and 'These rules are active' in shown.reply
@@ -395,7 +395,8 @@ def test_failed_active_rule_edits_preserve_current_rules(tmp_path, problem):
 
 def test_missing_qualification_agent_is_reported_clearly(tmp_path):
     c, h, _ = coordinator(tmp_path)
-    c.registry = AgentRegistry({}, {}, {})
+    c = Coordinator(registry=AgentRegistry({}, {}, {}), store=c.store, handoff=c.handoff,
+                    machine=c.machine, classifier=c.classifier)
     response = c.handle_message('u', 'Propose qualification rules.', project_id='p')
     assert response.needs_input
     assert response.reply == 'The qualification proposer is unavailable.'

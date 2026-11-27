@@ -14,12 +14,14 @@ uv sync --extra all          # all agents' runtime deps  (add --extra dev for te
 uv run uvicorn agents.text_to_bpmn.demo.main:app     --port 8080   # text -> BPMN
 uv run uvicorn agents.text_to_eflint.demo.main:app   --port 8090   # text -> eFLINT (labelling + generation UI)
 uv run uvicorn agents.text_to_eflint.service:app     --port 8091   # text -> eFLINT agent service
-uv run uvicorn agents.coordinator.service:app        --port 8070   # coordinator
+uv run uvicorn agents.coordinator.service:app        --port 8070   # coordinator (keep one worker: storage locks are in-process)
 uv run uvicorn agents.regulatory_docs.demo.main:app  --port 8110   # regulatory docs (upload / find / vectorize to Qdrant)
 uv run uvicorn agents.petri_net_generator.service:app --port 8200   # text / BPMN -> Petri net (PNML)
 uv run uvicorn agents.petri_net_generator.demo.main:app --port 8210  # Petri net viewer (token game)
 uv run uvicorn agents.eflint_verifier.service:app    --port 8300   # Petri net vs eFLINT verification (needs the external service, below)
 uv run uvicorn agents.eflint_verifier.demo.main:app  --port 8310   # verifier UI: upload inputs, verify, browse runs
+uv run uvicorn agents.qualification_proposer.service:app --port 8400  # qualification proposals (verifier from agents.json)
+uv run uvicorn agents.eflint_property_author.service:app --port 8500  # eFLINT properties (verifier from agents.json)
 ```
 
 You can also install a single agent's deps into the shared env with its extra, e.g.
@@ -270,6 +272,28 @@ EFLINT_VERIFIER_LIVE=1 uv run pytest -q tests/eflint_verifier                   
 
 Run the tests with the project environment (`uv run pytest`, or `pytest` inside an activated
 `.venv`). A system `pytest` (e.g. `/usr/bin/pytest`) does not have the project's dependencies.
+
+The suite is offline only when no credentials reach it. Some tests load a local `.env`, so run it
+from a clean checkout without `.env`, or blank its keys (`ANTHROPIC_API_KEY= OPENAI_API_KEY=
+QDRANT_URL= QDRANT_API_KEY=`). Leave the `*_LIVE` variables unset: several opt-in tests run
+whenever their variable is non-empty, even `0`. Browser tests skip with a reason when no
+Chrome/Chromium is on `PATH`; `REQUIRE_BROWSER=1` (set in CI) makes that a failure.
+CI (`.github/workflows/tests.yml`) runs the whole offline suite, browser tests included.
+
+The opt-in engine checks need the eFLINT model-checking workspace
+(`eflint-model-checking`). Build it with
+`CMAKE_POLICY_VERSION_MINIMUM=3.5 cargo build -p eflint-webservice -p clingo-runtime --features clingo/static-linking`
+(the CMake setting is needed for newer CMake with the bundled Clingo), start
+`target/debug/eflint-webservice --bind 127.0.0.1:8100`, then:
+
+```bash
+EFLINT_VERIFIER_LIVE=1 EFLINT_PROPERTIES_LIVE=1 QUALIFICATION_LIVE=1 uv run pytest -q -rs \
+  tests/eflint_verifier tests/eflint_property_author tests/qualification_proposer
+EFLINT_COUNTEREXAMPLES_WORKER=/absolute/path/to/target/debug/eflint-webservice \
+  uv run pytest -q tests/eflint_verifier/test_counterexample_replay.py
+```
+
+Set `EFLINT_VERIFIER_URL` when the service listens elsewhere.
 
 ## Qualification proposals
 

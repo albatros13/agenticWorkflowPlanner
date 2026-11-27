@@ -129,7 +129,7 @@ def test_eflint_edits_load_current_context_and_preserve_previous_runs(editing, t
     assert coord.handoff.load(pid, H.EFLINT) != before
     assert coord.handoff.load(pid, H.PNML) == "existing net"
     assert coord.handoff.load(pid, H.QUALIFICATION) == "existing rules"
-    assert coord._qualification_stale(coord.store.get("u", pid))
+    assert coord.qualification._qualification_stale(coord.store.get("u", pid))
     assert (original_run / "spec.json").read_bytes() == original_spec
     output = response.agent_result.output
     assert output["spec"]["scenarios"] == first.agent_result.output["spec"]["scenarios"]
@@ -203,7 +203,7 @@ def test_bpmn_repeated_edits_preserve_source_ids_and_evidence(editing, tmp_path)
     assert revised.state == "MODEL_IN_PROGRESS"
     assert coord.handoff.load(pid, H.PNML) is None
     assert coord.handoff.load(pid, H.PETRI_NET_TEXT) is None
-    assert coord._qualification_stale(coord.store.get("u", pid))
+    assert coord.qualification._qualification_stale(coord.store.get("u", pid))
     assert "record outcome" in coord.handoff.load(pid, H.BPMN)
     original = tmp_path / "bpmn" / first.agent_result.artifacts_ref
     assert "record outcome" not in (original / "ir.json").read_text()
@@ -329,7 +329,7 @@ def test_fresh_qualification_acceptance_clears_edit_staleness(tmp_path):
     handoff.save("p", H.QUALIFICATION_STALE, "Reassess")
     accepted = coord.handle_message("u", command, project_id="p")
     assert "Accepted" in accepted.reply
-    assert not coord._qualification_stale(coord.store.get("u", "p"))
+    assert not coord.qualification._qualification_stale(coord.store.get("u", "p"))
 
 
 @pytest.mark.parametrize('diagnostic', ['uncertainty', 'missing', 'validation'])

@@ -10,11 +10,10 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field
 from agents.contract import AgentHandler, AgentManifest, AgentRequest, AgentResult, Capability
 from agents.runs import new_run_id, runs_root, is_run_id, read_json
-from agents.eflint_verifier.agent import EflintVerifierHandler
 from agents.eflint_verifier.schemas import ModelInput
 from agents.eflint_verifier.pnml import normalize_pnml
 from agents.text_to_bpmn.shaping import default_provider
-from agents.contract.base import AgentError
+from agents.contract.base import AgentError, call_agent
 from agents.text_to_bpmn.pipeline.llm.base import LLMError
 log = logging.getLogger(__name__)
 NAME = 'qualification_proposer'
@@ -177,7 +176,7 @@ class QualificationProposer(AgentHandler):
             return {'valid': False, 'error': 'No justified rules; answer the questions first.'}
         inputs = record['inputs']
         try:
-            result = (self.verifier or EflintVerifierHandler()).handle(AgentRequest(intent='verify_eflint', payload={'operation': 'validate', 'target': 'run', 'physical': inputs['physical'], 'normative': inputs['normative'], 'qualification': record['rules_qr']}))
+            result = call_agent(self.verifier, AgentRequest(intent='verify_eflint', payload={'operation': 'validate', 'target': 'run', 'physical': inputs['physical'], 'normative': inputs['normative'], 'qualification': record['rules_qr']}))
             return {'valid': result.ok and result.output.get('verdict') == 'passed', 'error': result.error, 'details': result.output}
         except Exception as exc:
             return {'valid': False, 'error': str(exc)}

@@ -26,7 +26,7 @@ from .coordinator import Coordinator, CoordinatorResponse
 from .factory import build_coordinator
 from .projects.store import ProjectNotFoundError
 from .artifacts import RevisionConflict
-from .workbench import WorkbenchAction, WorkbenchPatch, ArtifactKind
+from .workbench import WorkbenchAction, WorkbenchPatch, ArtifactKind, project_view
 from agents.contract.base import AgentError
 
 app = FastAPI(title="Coordinator agent")
@@ -87,7 +87,7 @@ def _project(uid: str, project_id: str):
 @app.get("/coordinator/projects/{project_id}")
 def get_project(project_id: str, user_id: str | None = None) -> dict:
     project = _project(_user(user_id), project_id)
-    return {**project.model_dump(mode="json"), "artifacts": _get().project_artifacts(project)}
+    return {**project_view(project), "artifacts": _get().project_artifacts(project)}
 
 
 class ArtifactImportRequest(BaseModel):

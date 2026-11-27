@@ -8,6 +8,8 @@ import pytest
 
 from agents.contract import AgentRequest, InProcessAgent
 from agents.coordinator import handoff as H
+from agents.coordinator.commands.qualification import conversation_ref, set_conversation_ref
+from agents.coordinator.coordinator import Coordinator
 from agents.coordinator.projects.json_store import JsonProjectStore
 from agents.coordinator.projects.models import Project
 from agents.qualification_proposer.agent import QualificationProposer
@@ -34,7 +36,7 @@ def script(c, *turns):
 
 
 def ref(c):
-    return c.store.get('u', 'p').qualification_conversation
+    return conversation_ref(c.store.get('u', 'p'))
 
 
 def test_complete_conversation_and_restart_persistence(tmp_path):
@@ -54,7 +56,8 @@ def test_complete_conversation_and_restart_persistence(tmp_path):
     resumed_handler = QualificationProposer(provider, verifier, handler(c).root())
     c = verification_coordinator(c, verifier)
     c.registry._agents['qualification_proposer'] = InProcessAgent(resumed_handler)
-    c.store = JsonProjectStore(tmp_path / 'projects')
+    c = Coordinator(registry=c.registry, store=JsonProjectStore(tmp_path / 'projects'), handoff=c.handoff,
+                    machine=c.machine, classifier=c.classifier)
     assert chat(c, 'Yes, completion is registration').agent_result.output['phase'] == 'questioning'
     assert 'Register the case' in chat(c, 'No other condition applies.').agent_result.output['decisions'][0]['meaning']
     review = chat(c, 'Yes')
@@ -346,7 +349,7 @@ def test_concurrent_changes_preserved_during_generation(tmp_path, monkeypatch, c
     generate = provider.generate_json
     def racing(**kwargs):
         if change == 'conversation':
-            p = c.store.get('u', 'p'); p.qualification_conversation.status = 'paused'; c.store.save(p)
+            p = c.store.get('u', 'p'); r = conversation_ref(p); r.status = 'paused'; set_conversation_ref(p, r); c.store.save(p)
         elif change == 'delete':
             c.store.delete('u', 'p')
         else:
@@ -391,7 +394,7 @@ def test_concurrent_changes_preserved_during_approval(tmp_path, monkeypatch, cha
         else:
             p = c.store.get('u', 'p')
             if change == 'conversation':
-                p.qualification_conversation.status = 'cancelled'
+                r = conversation_ref(p); r.status = 'cancelled'; set_conversation_ref(p, r)
             else:
                 p.state = 'RETIRED'
             c.store.save(p)

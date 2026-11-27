@@ -27,7 +27,7 @@ Explicit commands for other tasks take precedence and pause that conversation.
 | `generate_petri_net` | Builds a workflow Petri net. Source order: attached BPMN → description in the message (`Petri net for: …`) → the project's BPMN model → the project's description. A derived view: recorded in the history, no state change. Blocking ambiguities come back as questions. | `petri_net_generator` |
 | `verify_eflint` | Verifies the process against an eFLINT specification (see below). | `eflint_verifier` (+ `petri_net_generator`) |
 | `verify_model` | Delegates to `verify_eflint` when the project has an eFLINT spec; otherwise it is state-gated and reports that no verification agent is available. | — |
-| `generate_eflint` | Formalises a regulation as eFLINT. Source order: pasted document → text after a colon → named library document → the message itself if long. A spec that passes its checks becomes the project's spec for `verify_eflint`; one that needs review never replaces it. | `text_to_eflint` |
+| `generate_eflint` | Formalises a regulation as eFLINT. Source order: pasted document → text after a colon → named library document → the message itself if long. A spec that passes its checks becomes the project's spec for `verify_eflint`; one that needs review never replaces it. Replacing the stored spec revises the project like an import or edit (back to `MODEL_IN_PROGRESS`), so earlier verification no longer applies; retired projects are refused. | `text_to_eflint` |
 | `validate_eflint` | Checks a pasted spec, or the project's, and runs its scenarios. Stores nothing. | `text_to_eflint` |
 | `converse_qualification` / chat `propose_qualification` | Asks about intended meanings and mappings, remembers answers, then displays validated rules for approval. | `qualification_proposer` |
 | `upload_document` | Adds a pasted document to the library. | `regulatory_docs` |
@@ -144,7 +144,15 @@ only the config entry). Nothing else is required for the coordinator to reach it
 
 Add a dedicated handler when the agent needs a specific payload, a readable reply, or lifecycle
 transitions, and add routing guidance to `_GUIDANCE` in `intent.py` if the manifest description
-isn't enough to tell it apart from similar intents.
+isn't enough to tell it apart from similar intents. Dedicated handlers live in
+`agents/coordinator/commands/` and receive the store, hand-off, registry and state machine
+explicitly; agent packages never import the coordinator (`tests/test_architecture_boundaries.py`).
+Domain decisions stay with the agent: the coordinator asks it (for example
+`assess_eflint_properties`) instead of importing its models or renderers.
+
+`config/agents.json` lists the intents chat can route to. Intents that only coordinator code calls
+(previews, saved-run reads, manual or assessment steps) belong in the agent's manifest only; the
+coordinator reaches them through the agent of its main intent.
 
 ### Regulatory documents
 
@@ -322,11 +330,21 @@ repeat submissions in the page, and do not automatically retry after a lost conn
 
 The backend additions are an adapter over existing operations, authoring-state reads/writes,
 manual LTL/activation support, and read-only agent capabilities for previews and saved runs.
-The generators and lifecycle engine remain in place. This version does **not** introduce the
-original plan's comprehensive cross-interface generation concurrency refactor: avoid editing
-active inputs from a second tab/client while generation is running. Existing qualification
-snapshot and artifact-edit checks remain effective. Historical outcomes have freshness
-metadata; older runs lacking that metadata are conservatively shown as outdated.
+The generators and lifecycle engine remain in place. Slow agent calls (generation, edits,
+Petri-net translation, verification and property checks) read their inputs together with a
+snapshot of the description, legal text, lifecycle state and saved models, run without locks,
+and commit only if that snapshot is unchanged, under the project lock and then the hand-off
+lock. Otherwise newer work from another tab or client is kept and the result is returned as a
+draft ("Saved as draft; project changed") with its run reference; the workbench shows it as an
+inactive generated draft. A project deleted meanwhile is never recreated, and one retired
+meanwhile never has its artifacts or lifecycle state changed (a result that was not applied is
+still recorded in its history). Models attached to a verify or property message, and Petri nets
+built from a message's own BPMN or description, replace the stored model as an import does:
+derived results are discarded and earlier verification no longer applies (except in
+MODEL_READY_FOR_VERIFICATION, where the verification that follows checks exactly those inputs).
+These locks are in-process: run one coordinator worker per storage directory. Historical
+outcomes have freshness metadata; older runs lacking that metadata are conservatively shown as
+outdated.
 
 ### Workbench API
 

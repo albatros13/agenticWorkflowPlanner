@@ -4,6 +4,7 @@ import pytest
 pytest.importorskip("pm4py")  # the worker needs the `petri_net` extra
 
 from agents.contract import AgentRegistry, InProcessAgent  # noqa: E402
+from agents.coordinator import handoff as H  # noqa: E402
 from agents.coordinator import intent as I  # noqa: E402
 from agents.coordinator.coordinator import Coordinator  # noqa: E402
 from agents.coordinator.handoff import ModelHandoff  # noqa: E402
@@ -149,3 +150,42 @@ def test_missing_source_asks_for_input(tmp_path):
 def test_worker_not_available(tmp_path):
     resp = build(tmp_path, with_petri=False).handle_message(USER, f"Petri net: {XOR}")
     assert resp.needs_input and "not available" in resp.reply
+
+
+# --- Second review: a stored net is replaced like an import ---------------------------------------
+
+DESCRIBED = "Make a Petri net for: A request is submitted. If valid approve, else reject."
+
+
+def project_with_net(c, state, *, bpmn=None):
+    project = c._create_project(USER, "Case", "A case is opened and closed.")
+    project.state = state
+    c.store.save(project)
+    if bpmn:
+        c.handoff.save_bpmn(project.id, bpmn)
+    c.handoff.save(project.id, H.PNML, "<old/>")
+    return project.id, c.handoff.load(project.id, H.PNML)
+
+
+def test_net_of_another_process_revises_a_verified_project(tmp_path):
+    c = build(tmp_path, petri_provider=ScriptedLLMProvider({TASK: REQUEST_IR}))
+    pid, old = project_with_net(c, "VERIFIED")
+    resp = c.handle_message(USER, DESCRIBED, project_id=pid)
+    assert resp.agent_result.ok and resp.state == "MODEL_IN_PROGRESS"
+    assert c.handoff.load(pid, H.PNML) != old
+
+
+def test_net_derived_from_the_projects_bpmn_keeps_the_state(tmp_path):
+    c = build(tmp_path)
+    pid, old = project_with_net(c, "VERIFIED", bpmn=XOR)
+    resp = c.handle_message(USER, "Translate the model into a Petri net", project_id=pid)
+    assert resp.agent_result.ok and resp.state == "VERIFIED"  # a derived view, as before
+    assert c.handoff.load(pid, H.PNML) != old
+
+
+def test_retired_project_keeps_its_net(tmp_path):
+    c = build(tmp_path, petri_provider=ScriptedLLMProvider({TASK: REQUEST_IR}))
+    pid, old = project_with_net(c, "RETIRED")
+    resp = c.handle_message(USER, DESCRIBED, project_id=pid)
+    assert resp.agent_result.ok and "not saved: the project is retired" in resp.reply
+    assert c.handoff.load(pid, H.PNML) == old and resp.state == "RETIRED"

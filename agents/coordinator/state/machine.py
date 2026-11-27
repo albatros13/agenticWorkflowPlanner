@@ -9,8 +9,10 @@ coordinator needs on every request:
 * how the global ``reviseDescription`` / ``deleteProject`` actions behave from any state.
 
 Global actions are merged into every state's allowed set. ``reviseDescription`` is special:
-if the revision changes workflow semantics it jumps to ``semanticsChangingTransition`` (and the
-coordinator invalidates later approvals); otherwise the state is unchanged.
+if the revision changes workflow semantics it jumps to ``semanticsChangingTransition``;
+otherwise the state is unchanged. States are declared in lifecycle order, so the jump only
+*invalidates* (resets later approvals) when it moves backwards; from an earlier state, such as
+a new project receiving its first model, it is a forward move with nothing to invalidate.
 """
 from __future__ import annotations
 
@@ -40,8 +42,10 @@ class StateMachine:
         if not self._states:
             raise StateMachineError("State machine spec has no states")
         self._global = spec.get("globalActions", {})
-        # Convention: the first declared state is the initial state.
+        # Convention: the first declared state is the initial state, and states are declared
+        # in lifecycle order.
         self._initial = spec["states"][0]["id"]
+        self._order = {sid: i for i, sid in enumerate(self._states)}
         # Per-state actions plus the always-available global actions (deduped, ordered), computed
         # once: the coordinator asks for them several times per message.
         self._allowed: dict[str, tuple[str, ...]] = {
@@ -104,7 +108,8 @@ class StateMachine:
                 target = self._global.get("reviseDescription", {}).get(
                     "semanticsChangingTransition", state
                 )
-                return TransitionResult(state, action, target, invalidated=(target != state))
+                return TransitionResult(state, action, target,
+                                        invalidated=self._order[state] > self._order[target])
             return TransitionResult(state, action, state)
 
         # Otherwise, look up the per-state transition table.

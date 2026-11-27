@@ -1,0 +1,22 @@
+# Standalone project for the eflint_property_author agent.
+#
+# Run it on its own:
+#     cd agents/eflint_property_author
+#     uv sync                      # builds .venv with just this agent's deps
+#     uv run uvicorn agents.eflint_property_author.service:app --port 8500
+#
+# Installs the monorepo (editable) with the `eflint_property_author` extra. The dependency set is defined once
+# in the root pyproject's `eflint_property_author` extra. Its eFLINT verifier comes from config/agents.json
+# (or AGENTS_CONFIG): in-process, or over HTTP.
+[project]
+name = "eflint-property-author-agent"
+version = "0.1.0"
+description = "Drafts, reviews and validates standalone eFLINT temporal properties."
+requires-python = ">=3.11"
+dependencies = ["agentic-workflow-planner[eflint_property_author]"]
+
+[tool.uv.sources]
+agentic-workflow-planner = { path = "../..", editable = true }
+
+[tool.uv]
+package = false

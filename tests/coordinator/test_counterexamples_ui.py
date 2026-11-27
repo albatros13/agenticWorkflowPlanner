@@ -3,10 +3,7 @@ import copy
 import json
 from pathlib import Path
 import re
-import shutil
 import subprocess
-
-import pytest
 
 from agents.coordinator.service import STATIC_DIR
 from agents.eflint_verifier.traces import property_result
@@ -14,10 +11,7 @@ from tests.eflint_verifier._fake_service import NORMS
 from tests.eflint_verifier.test_counterexamples import detailed_result, state
 
 
-def test_counterexamples_in_chrome(tmp_path):
-    chrome = shutil.which("google-chrome") or shutil.which("chromium") or shutil.which("chromium-browser")
-    if not chrome:
-        pytest.skip("Chrome / Chromium is needed for this browser test")
+def test_counterexamples_in_chrome(tmp_path, chrome):
     raw = detailed_result()["results"][0]
     native = raw["traces"][0]["normative"]["states"]
     native[0]["labels"].append({"operation": "trigger", "target": "also-register"})

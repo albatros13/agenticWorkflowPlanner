@@ -18,7 +18,9 @@ Check eFLINT properties
 ```
 
 Natural-language requests such as “Check that the flag always holds in eFLINT” create
-a proposal for review. Acceptance validates again and runs the exact reviewed text.
+a proposal for review. Acceptance validates again and runs the exact reviewed text. Whether a
+proposal can be accepted is decided by this agent (`assess_eflint_properties`): it revalidates
+the exact saved text, without rendering it again or writing a new proposal record.
 `Check` submits the active property text to the verifier directly. Each explicit revision or
 validation creates a new immutable proposal ID. Revising the active set activates the rendered
 revision immediately, without another acceptance step or automatic model check, if it passes
@@ -53,7 +55,9 @@ model domains, whose emptiness can make formulas vacuous. Disabled actions are n
 explored simply by listing them. Compilation is not proof of faithful interpretation.
 
 The agent contract exposes `propose_eflint_properties`, `revise_eflint_properties`,
-`show_eflint_properties` and `validate_eflint_properties`. Proposal inputs are:
+`show_eflint_properties` and `validate_eflint_properties`, plus `manual_eflint_properties` and
+`assess_eflint_properties`, which only the coordinator calls (they are not chat intents).
+Proposal inputs are:
 
 ```json
 {
@@ -66,8 +70,9 @@ The agent contract exposes `propose_eflint_properties`, `revise_eflint_propertie
 ```
 
 Other operations take `proposal_id`; revision also takes `feedback` and can supply
-updated `inputs.options`. Acceptance and execution are coordinator operations, using
-the existing `verify_eflint` handler with the model in `physical` and LTL in `analysis`.
+updated `inputs.options`. `assess_eflint_properties` decides acceptance; activating the accepted
+text and checking it are coordinator operations through the configured `verify_eflint` agent,
+with the model in `physical` and LTL in `analysis`.
 Dependency maps are supported by the agent API; chat currently uses self-contained
 specifications. Missing imports are reported by service validation. The renderer uses
 plain analysis identifiers; unsupported names are saved with diagnostics for revision.
@@ -104,3 +109,15 @@ For real service checks, set `EFLINT_PROPERTIES_LIVE=1`. Alternatively set
 `EFLINT_PROPERTIES_WORKER` to an existing absolute `eflint-webservice` binary path to
 exercise its worker engine in temporary directories without starting an HTTP server.
 The live tests use deterministic provider fixtures and make no AI calls.
+
+## Standalone service
+
+```sh
+uvicorn agents.eflint_property_author.service:app --port 8500
+# or, in its own environment:  cd agents/eflint_property_author && uv sync && uv run uvicorn agents.eflint_property_author.service:app --port 8500
+```
+
+The service serves the shared agent contract. It validates through the eFLINT verifier configured
+in `config/agents.json` (or the file named by `AGENTS_CONFIG`): in-process, or over HTTP when that
+entry says `transport: http`. An unavailable verifier fails validation; the agent never falls back
+to a local verifier. Point the coordinator at the service with `transport: http` and `base_url`.

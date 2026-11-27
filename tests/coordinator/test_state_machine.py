@@ -51,6 +51,14 @@ def test_revise_description_with_semantic_change_invalidates(machine):
     assert tr.invalidated is True
 
 
+@pytest.mark.parametrize("state", ["INTENT_CAPTURED", "DESCRIPTION_DRAFTED", "MODEL_IN_PROGRESS"])
+def test_semantic_revision_before_verification_invalidates_nothing(machine, state):
+    # A new project receiving its first model moves forward; nothing was approved yet.
+    tr = machine.apply(state, "reviseDescription", semantics_changed=True)
+    assert tr.to_state == "MODEL_IN_PROGRESS"
+    assert tr.invalidated is False
+
+
 def test_delete_is_terminal_from_any_state(machine):
     for state in machine.states():
         tr = machine.apply(state, "deleteProject")

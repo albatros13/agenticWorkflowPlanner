@@ -68,6 +68,11 @@ def build_coordinator(
         "eflint_verifier": EflintVerifierHandler(),
     }
     registry = AgentRegistry.from_config(AGENTS_CONFIG, handlers=handlers)
+    # The authoring agents validate through the configured verifier (in-process or HTTP), resolved
+    # through the registry when called: never a local handler of their own.
+    verifier = registry.client("verify_eflint")
+    handlers["qualification_proposer"].verifier = verifier
+    handlers["eflint_property_author"].verifier = verifier
     machine = StateMachine.from_config(PROJECT_STATES_CONFIG)
     cache = build_cache(os.getenv("SEMANTIC_CACHE", "noop"))
     return Coordinator(

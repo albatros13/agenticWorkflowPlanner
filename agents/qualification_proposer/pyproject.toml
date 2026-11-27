@@ -1,0 +1,22 @@
+# Standalone project for the qualification_proposer agent.
+#
+# Run it on its own:
+#     cd agents/qualification_proposer
+#     uv sync                      # builds .venv with just this agent's deps
+#     uv run uvicorn agents.qualification_proposer.service:app --port 8400
+#
+# Installs the monorepo (editable) with the `qualification_proposer` extra. The dependency set is defined once
+# in the root pyproject's `qualification_proposer` extra. Its eFLINT verifier comes from config/agents.json
+# (or AGENTS_CONFIG): in-process, or over HTTP.
+[project]
+name = "qualification-proposer-agent"
+version = "0.1.0"
+description = "Discusses qualification mappings, then proposes and validates qualification rules for review."
+requires-python = ">=3.11"
+dependencies = ["agentic-workflow-planner[qualification_proposer]"]
+
+[tool.uv.sources]
+agentic-workflow-planner = { path = "../..", editable = true }
+
+[tool.uv]
+package = false

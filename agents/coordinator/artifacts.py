@@ -5,6 +5,7 @@ import re
 import xml.etree.ElementTree as ET
 
 from . import handoff as H
+from .commands.qualification import conversation_ref, set_conversation_ref
 
 
 _BPMN_NS = 'http://www.omg.org/spec/BPMN/20100524/MODEL'
@@ -75,17 +76,32 @@ class ProjectArtifacts:
                 return self._refused(project, intent, str(exc))
             if expected_revision is not None:
                 self._expect_revisions(project, {kind: expected_revision})
-            alternate = {H.PNML: H.PETRI_NET_TEXT, H.PETRI_NET_TEXT: H.PNML}.get(filename)
-            current = self.handoff.load(project.id, filename)
-            if H.normalized(current) == H.normalized(content) and not (alternate and self.handoff.load(project.id, alternate) is not None):
+            if not self._replace_model(project, intent, filename, content):
                 return self._ok(project, intent, f'This {_LABELS[kind]} is already saved in the project.')
-            self.handoff.save(project.id, filename, content)
-            if alternate:
-                self.handoff.discard(project.id, alternate)
-            self.handoff.invalidate_after_edit(project.id, filename)
-            if project.qualification_conversation and project.qualification_conversation.status == 'active':
-                project.qualification_conversation.status = 'paused'
-            self._apply(project, intent, 'reviseDescription', semantics_changed=True,
-                        summary=f'Imported {filename}' if current is None else f'Replaced {filename}')
             self.store.save(project)
             return self._ok(project, intent, f"Saved the {_LABELS[kind]} to project '{project.name}'.")
+
+    def _replace_model(self, project, intent, filename, content, *, summary=None, revise=True) -> bool:
+        """Make ``content`` the project's ``filename``, exactly as an import does; whether it changed.
+
+        Call it inside ``_locked`` on a freshly loaded, non-retired project; the caller saves the
+        project. Results derived from the old model are discarded, an active qualification
+        conversation is paused and, with ``revise``, the lifecycle is revised with changed
+        semantics (earlier verification no longer applies)."""
+        alternate = {H.PNML: H.PETRI_NET_TEXT, H.PETRI_NET_TEXT: H.PNML}.get(filename)
+        current = self.handoff.load(project.id, filename)
+        if H.normalized(current) == H.normalized(content) and not (
+                alternate and self.handoff.load(project.id, alternate) is not None):
+            return False
+        self.handoff.save(project.id, filename, content)
+        if alternate:
+            self.handoff.discard(project.id, alternate)
+        self.handoff.invalidate_after_edit(project.id, filename)
+        ref = conversation_ref(project)
+        if ref and ref.status == 'active':
+            ref.status = 'paused'
+            set_conversation_ref(project, ref)
+        if revise and self.machine.can(project.state, 'reviseDescription'):
+            self._apply(project, intent, 'reviseDescription', semantics_changed=True,
+                        summary=summary or (f'Imported {filename}' if current is None else f'Replaced {filename}'))
+        return True
