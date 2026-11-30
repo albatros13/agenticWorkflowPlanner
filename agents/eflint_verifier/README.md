@@ -23,6 +23,86 @@ user asks to verify a process against an eFLINT spec.
 - It's registered in `config/agents.json`, `config/storage.json` and
   `agents/coordinator/factory.py`, and has an `eflint_verifier` extra (httpx).
 
+## Running
+
+**1. Start the external service** (default `http://127.0.0.1:8100`; options after `--` include
+`--port`, `--bind`, `--workers`). If it runs elsewhere, set `EFLINT_VERIFIER_URL` (e.g. in `.env`).
+
+```bash
+cd <path-to>/eflint-model-checking
+cargo run -p eflint-webservice
+```
+
+For the opt-in engine tests, build it with
+`CMAKE_POLICY_VERSION_MINIMUM=3.5 cargo build -p eflint-webservice -p clingo-runtime --features clingo/static-linking`
+(the CMake setting is needed for newer CMake with the bundled Clingo) and start
+`target/debug/eflint-webservice --bind 127.0.0.1:8100`.
+
+**2a. Through the coordinator** (the agent runs in-process). Open a project, or start without one,
+and paste the inputs as fenced code blocks:
+
+````text
+Verify the process against this eFLINT specification, bound 10:
+```eflint
+Fact recorded Identified by String.
+Event register Holds when True Creates recorded("case").
+```
+```qualification
+Sequence
+    begin, finish
+Qualify as
+    register.
+```
+```pn
+place ready = 1
+place active
+place done
+transition begin: ready -> active
+transition finish: active -> done
+```
+````
+
+Without a ```` ```pnml ```` / ```` ```pn ```` block, the project's Petri net is used, or one is
+generated from its BPMN model. Without an ```` ```analysis ```` block, the verifier checks that no
+normative violation occurs within the bound. The inputs are kept with the project, so
+*"verify against the eFLINT spec again"* reuses them.
+
+**2b. As a standalone service** (`uv run uvicorn agents.eflint_verifier.service:app --port 8300`,
+or `uv run python -m agents.eflint_verifier.service` with the port from `EFLINT_VERIFIER_PORT`):
+
+```bash
+jq -n --rawfile pn process.pn --rawfile norms norms.eflint --rawfile rules rules.qr \
+  '{physical: {language: "petri-net", source: $pn},
+    normative: {language: "eflint", source: $norms},
+    qualification: $rules, options: {max_states: 10}}' \
+  | curl -s -X POST localhost:8300/verify -H 'Content-Type: application/json' -d @- \
+  | jq '{verdict, operation, summary, renamed}'
+```
+
+Payload fields:
+
+- `physical` (required) and `normative`: `{language: "petri-net" | "eflint", format?: "pn" | "pnml",
+  source, dependencies?}`. The Petri net format is detected when omitted. `normative` and
+  `qualification` go together.
+- `qualification`: the rules mapping process transitions to eFLINT acts/events/facts.
+- `analysis`: `Property` / `Compliance-checking` / `Plan` declarations. When omitted, a compliance
+  check over all transitions is generated.
+- `operation`: `auto` (default: chosen from the analysis), `model-check`, `compliance-check`,
+  `plan`, `run`, `explore` (with `scenario`), `validate` or `compile` (with `target`).
+- `options`: `max_states` (search bound, default 30), `all`, `verbose`, `timeout_seconds`.
+- `normalize_pnml` (default `true`): convert PNML to the service's profile and naming rules.
+
+The response has `verdict` (`passed` / `failed` / `inconclusive`), `summary`, `properties`
+(outcome, bound and witness steps for each property), the `analysis` that was submitted,
+`renamed` (Petri net names changed for the service) and the raw service result. `POST /verify`
+returns HTTP 502 when the external service fails or cannot be reached. The service also exposes the
+shared agent contract (`/agent/manifest`, `/agent/invoke_sync`, `/agent/invoke`, `/health`).
+
+Runs are saved under `agents/eflint_verifier/storage/runs/<run_id>/` (override with
+`EFLINT_VERIFIER_RUNS_DIR`). Polling and limits: `EFLINT_VERIFIER_WAIT_TIMEOUT_S` (default 300),
+`EFLINT_VERIFIER_MAX_STATES` (default 30), `EFLINT_VERIFIER_REQUEST_TIMEOUT_S`,
+`EFLINT_VERIFIER_POLL_INTERVAL_S`.
+
 ## Counterexamples in coordinator chat
 
 Both composed checks and standalone property checks request `options.verbose=true`.

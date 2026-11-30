@@ -141,7 +141,12 @@ pip install -e .[dev,bpmn]        # bpmn extra pulls lxml/xmlschema for compilat
 ```
 
 With `uv`: `uv sync --extra all` (add `--extra dev` for tests). Each agent can also be installed in
-its own isolated env from its folder (`cd agents/regulatory_docs && uv sync`) — see `RUN.md`.
+its own isolated env from its folder (`cd agents/regulatory_docs && uv sync`): this builds a
+git-ignored `.venv/` there with only that agent's dependencies (the monorepo is installed editable,
+so shared source stays importable). The per-agent dependency sets are defined once in the root
+`pyproject.toml` extras; each `agents/<agent>/pyproject.toml` just selects its extra. Capability
+bundles (`llm`, `retrieval`, `ingestion`, `bpmn`, `eflint`, `petri_net`) can be installed the same
+way. Run commands for every agent are in [`RUN.md`](RUN.md).
 
 Configure providers (optional — everything runs offline without them) via a `.env` file:
 
@@ -202,8 +207,8 @@ To have the coordinator reach a sub-agent over HTTP instead of in-process, edit 
 ```
 
 The coordinator then uses the REST contract (`/agent/manifest`, `/agent/invoke_sync`,
-`/agent/invoke` + `/agent/jobs/{id}`, `/health`). See [`RUN.md`](RUN.md) for install options and
-request examples, and each agent's README for its endpoints and settings.
+`/agent/invoke` + `/agent/jobs/{id}`, `/health`). See [`RUN.md`](RUN.md) for start commands, and
+each agent's README for its endpoints, request examples and settings.
 
 **Shared configuration (env vars):**
 
@@ -244,6 +249,16 @@ opt-in:
 
 `pytest` here means the project environment's pytest (activated `.venv`, or `uv run pytest`). A
 system `pytest` lacks the dependencies.
+
+The suite is offline only when no credentials reach it. Some tests load a local `.env`, so run it
+from a clean checkout without `.env`, or blank its keys (`ANTHROPIC_API_KEY= OPENAI_API_KEY=
+QDRANT_URL= QDRANT_API_KEY=`). Leave the `*_LIVE` variables unset: several opt-in tests run
+whenever their variable is non-empty, even `0`. Browser tests skip with a reason when no
+Chrome/Chromium is on `PATH`; `REQUIRE_BROWSER=1` (set in CI) makes that a failure.
+CI (`.github/workflows/tests.yml`) runs the whole offline suite, browser tests included.
+The opt-in engine checks (`EFLINT_VERIFIER_LIVE`, `EFLINT_PROPERTIES_LIVE`, `QUALIFICATION_LIVE`,
+`EFLINT_COUNTEREXAMPLES_WORKER`) need a built eFLINT model-checking service; see
+[`agents/eflint_verifier/README.md`](agents/eflint_verifier/README.md#running).
 
 ---
 

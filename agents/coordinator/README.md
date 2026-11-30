@@ -271,6 +271,13 @@ Projects are saved under `storage/projects/<user_id>/<project_id>.json` (see
 `tests/test_coordinator_service.py`, `tests/test_coordinator_petri_net.py`,
 `tests/test_coordinator_eflint.py` and `tests/test_coordinator_capabilities.py`, all offline.
 
+The workbench checks are `tests/coordinator/test_workbench.py` and
+`tests/coordinator/test_workbench_ui.py`. The second uses Chrome/Chromium, its DevTools pipe and
+scripted HTTP responses to check desktop and narrow layouts, keyboard interaction, drafts, and both
+verification flows. FastAPI/HTTP tests need local sockets; a sandbox that blocks socket creation
+can stall TestClient. Real model generation and checker availability depend on the configured
+external services.
+
 Standalone eFLINT properties can be described with `Propose eFLINT properties: <requirements>`.
 Review the returned LTL, then use `Accept eFLINT properties <id>` to check it. Use
 `Check eFLINT properties` to rerun the accepted set. See the

@@ -82,12 +82,21 @@ jq -n --rawfile xml process.bpmn '{input_type: "bpmn_xml", bpmn_xml: $xml, outpu
   | jq -r '.pnml' > process.pnml
 ```
 
+From text (needs an LLM key, as for `text_to_bpmn`):
+
+```bash
+curl -s -X POST localhost:8200/generate -H 'Content-Type: application/json' -d '{
+  "input_type": "text",
+  "text": "A customer submits an order. The clerk checks stock; if available the order is shipped, otherwise it is rejected."
+}' | jq '{status, net_summary, validation, assumptions, ambiguities}'
+```
+
 `POST /generate` returns HTTP 200 for `succeeded` and `needs_clarification` (resubmit with
 `input_type: "ir"` and the returned or edited `ir`), and HTTP 422 for `failed` (see `errors`). The
 service also serves the agent contract (`/agent/manifest`, `/agent/invoke_sync`, `/agent/invoke`,
 `/agent/jobs/{id}`, `/health`). To use it from the coordinator, set
 `"transport": "http", "base_url": "http://localhost:8200"` for `petri_net_generator` in
-`config/agents.json`. More examples are in [`RUN.md`](../../RUN.md).
+`config/agents.json`.
 
 ## Viewer demo (web app)
 

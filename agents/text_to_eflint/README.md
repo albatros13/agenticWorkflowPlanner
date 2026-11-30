@@ -2,8 +2,8 @@
 
 The `text_to_eflint` agent can generate eFLINT specifications from regulatory text. An LLM drafts
 the specification. The code then checks it, runs its scenarios, and sends any errors back to the
-LLM for repair. See [`RUN.md`](../../RUN.md#eflint-generator-regulatory-text---executable-eflint)
-for how to run it.
+LLM for repair. See [Running and API](#running-and-api) below
+and [`RUN.md`](../../RUN.md) for the start commands.
 
 ## How it works
 
@@ -58,6 +58,46 @@ In qualification rules, constants must be quoted: `"Employee"`.
   `regulatory_docs` library, optionally narrowed to some sections. It uses the same LLM provider
   settings as `text_to_bpmn`.
 
+## Running and API
+
+```bash
+uv run uvicorn agents.text_to_eflint.demo.main:app --port 8090   # UI: paste text -> "Generate eFLINT"
+uv run uvicorn agents.text_to_eflint.service:app   --port 8091   # API
+```
+
+```bash
+curl -s -X POST localhost:8091/generate -H 'Content-Type: application/json' -d '{
+  "text": "Article 7(3). The data subject shall have the right to withdraw his or her consent at any time.",
+  "domain_context": "a smart-meter company processes household energy readings",
+  "max_repair_rounds": 2
+}' | jq '{status, rounds, summary, findings}'
+```
+
+Payload fields:
+
+- `text`, or `document_id` (a `regulatory_docs` library document), optionally narrowed with
+  `sections: ["Article 6", ...]`.
+- `title` and `domain_context`. The context is used to choose instances and scenarios.
+- `base_spec`: an existing `.eflint` specification to extend.
+- `scenarios` (default `true`), `max_repair_rounds` (default `2`).
+- `srl_hints` (default `false`): label the normative sentences with the FlintFiller SRL labeller
+  first and pass the frames to the model as hints. This costs one LLM call per sentence.
+
+The response has these fields:
+
+- `status`: `succeeded`, or `needs_review` when errors remain after the repairs.
+- `summary`, `findings` (error / warning / info) and `scenarios` (results for each step).
+- `spec`: the structured specification.
+- `files`: `Ontology.eflint`, `Norms.eflint`, `Init.eflint`, `Scenario-<n>.eflint`, and the
+  self-contained `spec.eflint`.
+
+`POST /validate` checks a specification and runs its scenarios without an LLM. It takes either
+`{"spec": {...}}` or `{"eflint": "...", "scenarios": {"name": "..."}}`.
+
+Each run is saved under `agents/text_to_eflint/storage/runs/<run_id>/`; set `EFLINT_RUNS_DIR` to
+save runs elsewhere. LLM settings are shared with `text_to_bpmn` (`ANTHROPIC_API_KEY` /
+`OPENAI_API_KEY` in `.env`, and `LLM_PROVIDER`).
+
 ## Where it plugs in
 
 - An agent handler ([`agent.py`](agent.py)) with two intents: `generate_eflint`, and
@@ -71,7 +111,7 @@ In qualification rules, constants must be quoted: `"Employee"`.
   and a QA runner (`python -m agents.text_to_eflint.evaluation.qa --out <dir>`). The method and
   results are in [`docs/test_to_eflint/QA_EVAL.md`](../../docs/test_to_eflint/QA_EVAL.md).
 - Registration in `config/agents.json`, `config/storage.json` and the coordinator factory.
-- Run instructions in [`RUN.md`](../../RUN.md).
+- Start commands in [`RUN.md`](../../RUN.md).
 
 ## Verification
 
