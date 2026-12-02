@@ -25,10 +25,15 @@ the detailed description. Only the transport-agnostic contract is shared:
 | **petri_net_generator** | BPMN 2.0 XML / text→BPMN IR / text → ordinary workflow Petri net → PNML, with structural and soundness checks. | `generate_petri_net` | [`agents/petri_net_generator/`](agents/petri_net_generator/README.md) |
 | **eflint_verifier** | Verifies a Petri net against an eFLINT specification through qualification rules (bounded model checking, compliance checking, planning). A wrapper around the **external** eFLINT model-checking service. | `verify_eflint` | [`agents/eflint_verifier/`](agents/eflint_verifier/README.md) |
 | **text_to_eflint** | Regulatory text → executable eFLINT specification (LLM draft, then parse / type-check / scenario-test / repair). Also vendors the FLINT ontology and an LLM semantic-role labeller. | `generate_eflint`, `validate_eflint` | [`agents/text_to_eflint/`](agents/text_to_eflint/README.md) |
+| **qualification_proposer** | Conversational authoring of qualification rules that map a project's Petri net onto its eFLINT specification: asks focused questions, remembers decisions, then proposes, repairs and validates rules (through the eFLINT verifier) for explicit human acceptance. | `propose_qualification`, `converse_qualification`, `show_qualification_conversation`, `repair_qualification`, `validate_qualification`, `show_qualification` | [`agents/qualification_proposer/`](agents/qualification_proposer/README.md) |
+| **eflint_property_author** | Natural-language requirements → reviewed temporal (LTL) properties of a standalone eFLINT specification; validates them through the verifier and, once accepted, runs bounded checking. | `propose_eflint_properties`, `revise_eflint_properties`, `show_eflint_properties`, `validate_eflint_properties` | [`agents/eflint_property_author/`](agents/eflint_property_author/README.md) |
 | **regulatory_docs** | Content-addressed library of regulatory documents (upload / find), config-driven vectorization into Qdrant, and semantic search. | `upload_document`, `find_documents`, `vectorize_document`, `list_vectorized`, `search_vectors` | [`agents/regulatory_docs/`](agents/regulatory_docs/README.md) |
 
 - **`agents/contract/`**: the shared contract (`AgentHandler`, `InProcessAgent`, `HttpAgent`,
   request/result models) and the `AgentRegistry` that reads `config/agents.json`.
+- **`agents/runs.py`, `agents/file_lock.py`**: shared helpers for per-agent immutable run folders
+  and the in-process locks that guard short storage transactions (run one coordinator worker per
+  storage directory).
 - **`api/`**: the single place that talks to the real provider SDKs (Anthropic, OpenAI, Qdrant);
   the provider-agnostic LLM layer delegates its network calls here.
 
@@ -46,21 +51,37 @@ the detailed description. Only the transport-agnostic contract is shared:
                       └───────────────────────────┬──────────────────────────┘
                                                   │
                 in-process adapter, or HTTP (REST contract) — per config/agents.json
-       ┌────────────────┬────────────────┬────────┴───────┬────────────────┬────────────────┐
-       ▼                ▼                ▼                ▼                ▼                ▼
-┌─────────────┐  ┌─────────────┐  ┌─────────────┐  ┌─────────────┐  ┌─────────────┐  ┌─────────────┐
-│ TEXT→BPMN   │  │ PETRI NET   │  │ eFLINT      │  │ TEXT→eFLINT │  │ REGULATORY  │  │ (future:    │
-│ :8120       │  │ GENERATOR   │  │ VERIFIER    │  │ :8091       │  │ DOCS :8110  │  │ simulation, │
-│             │  │ :8200       │  │ :8300       │  │             │  │             │  │ KG, …)      │
-└──────┬──────┘  └──────┬──────┘  └──────┬──────┘  └──────┬──────┘  └──────┬──────┘  └─────────────┘
-       ▼                ▼                ▼                ▼                ▼
- LLM providers     PM4Py (AGPL)    eFLINT model-    LLM providers     embeddings,
-                                    checking svc                         Qdrant
-                                    :8100 (Rust)
+                                                  │
+   ┌───────────────────┬───────────────────┬──────┴────────────┬───────────────────┐
+   │                   ▼                   ▼                   ▼                   ▼
+   │            ┌─────────────┐     ┌─────────────┐     ┌─────────────┐     ┌─────────────┐
+   │            │ TEXT→BPMN   │     │ PETRI NET   │     │ TEXT→eFLINT │     │ REGULATORY  │
+   │            │ :8120       │     │ GENERATOR   │     │ :8091       │     │ DOCS        │
+   │            │             │     │ :8200       │     │             │     │ :8110       │
+   │            └──────┬──────┘     └──────┬──────┘     └──────┬──────┘     └──────┬──────┘
+   │                   ▼                   ▼                   ▼                   ▼
+   │             LLM providers       PM4Py (AGPL)        LLM providers       embeddings,
+   │                                                                          Qdrant
+   │
+   └───────────────────┬───────────────────┬───────────────────┐
+                       ▼                   ▼                   ▼
+                ┌─────────────┐     ┌─────────────┐     ┌─────────────┐
+                │QUALIFICATION│     │ eFLINT      │     │ eFLINT      │
+                │ PROPOSER    │     │ PROPERTY    │     │ VERIFIER    │
+                │ :8400       │     │ AUTHOR      │     │ :8300       │
+                │ → rules.qr  │     │ :8500 → LTL │     │             │
+                └──────┬──────┘     └──────┬──────┘     └──────┬──────┘
+                       │  LLM providers;   │                   │
+                       └───────────────────┴──── validate ────►│  (via the configured
+                                                               │   eflint_verifier)
+                                                               ▼
+                                                  eFLINT model-checking svc
+                                                  :8100 (Rust, external)
 
   Persistence: ProjectStore (JSON on disk) + per-agent storage/runs/ artifacts (referenced, not copied)
   Hand-off:    storage/projects/<id>/ holds each project's model.bpmn, model.pnml and eFLINT
-               verification inputs (spec.eflint, rules.qr, checks.analysis) for downstream agents
+               verification inputs (spec.eflint, rules.qr, checks.analysis) and accepted eFLINT
+               properties (properties.ltl, properties-accepted.json, properties-result.json)
 ```
 
 Ports are those of each agent's standalone service; by default every sub-agent runs **in-process**
@@ -88,6 +109,9 @@ agents/                         # Agent layer — one folder per agent (each wit
   petri_net_generator/          #   PETRI NET GENERATOR — BPMN/IR/text → workflow net → PNML
   eflint_verifier/              #   eFLINT VERIFIER — client of the external eFLINT model-checking service
   text_to_eflint/               #   TEXT→eFLINT — generation/, labelling/, ontology/, service, demo UI
+  qualification_proposer/       #   QUALIFICATION PROPOSER — conversation → validated qualification rules
+  eflint_property_author/       #   eFLINT PROPERTY AUTHOR — NL requirements → reviewed LTL properties
+  runs.py, file_lock.py         #   shared run-folder and storage-lock helpers
   regulatory_docs/              #   REGULATORY DOCS — document library, embeddings, Qdrant vectorizer, demo UI
   <agent>/storage/              #   each agent's PRIVATE storage (gitignored; README tracked)
   <agent>/pyproject.toml        #   standalone project selecting the agent's extra (see RUN.md, Option B)
@@ -184,7 +208,13 @@ lifecycle states, inline BPMN rendering, Petri net downloads, and the active pro
 - *"Translate the model into a Petri net"*, or *"Petri net for: …"* (`generate_petri_net`);
 - *"Verify the process against the eFLINT specification"* with ```` ```eflint ```` and
   ```` ```qualification ```` blocks pasted into the message (`verify_eflint`, needs the external
-  service).
+  service);
+- *"Propose qualification rules"* with a Petri net and eFLINT specification stored in the project:
+  the qualification proposer asks about intended mappings, then shows validated rules to accept
+  (`converse_qualification`, see [its README](agents/qualification_proposer/README.md));
+- *"Propose eFLINT properties: …"* against a stored specification, then `Accept eFLINT properties <id>`
+  to run bounded checking (`propose_eflint_properties`, see
+  [its README](agents/eflint_property_author/README.md)).
 
 The HTTP API (`POST /coordinator/message`, `GET /coordinator/projects`, …) is described in
 [`agents/coordinator/README.md`](agents/coordinator/README.md).
@@ -195,7 +225,9 @@ The HTTP API (`POST /coordinator/message`, `GET /coordinator/projects`, …) is 
 | --- | --- | --- |
 | text_to_bpmn | `uvicorn agents.text_to_bpmn.service:app` (contract) / `agents.text_to_bpmn.demo.main:app` (demo UI) | 8120 / 8080 |
 | petri_net_generator | `uvicorn agents.petri_net_generator.service:app` / `agents.petri_net_generator.demo.main:app` (viewer + token game) | 8200 / 8210 |
-| eflint_verifier | `uvicorn agents.eflint_verifier.service:app` (needs the external service on 8100) | 8300 |
+| eflint_verifier | `uvicorn agents.eflint_verifier.service:app` (needs the external service on 8100) / `agents.eflint_verifier.demo.main:app` (demo UI) | 8300 / 8310 |
+| qualification_proposer | `uvicorn agents.qualification_proposer.service:app` (validates via the configured eflint_verifier) | 8400 |
+| eflint_property_author | `uvicorn agents.eflint_property_author.service:app` (validates via the configured eflint_verifier) | 8500 |
 | text_to_eflint | `uvicorn agents.text_to_eflint.service:app` / `agents.text_to_eflint.demo.main:app` (demo UI) | 8091 / 8090 |
 | regulatory_docs | `uvicorn agents.regulatory_docs.demo.main:app` (demo UI) | 8110 |
 
@@ -222,16 +254,17 @@ each agent's README for its endpoints, request examples and settings.
 | `ANTHROPIC_MODEL` / `OPENAI_MODEL` | `claude-sonnet-4-6` / `gpt-4o` | override the model per provider |
 
 Agent-specific settings (`PROJECTS_DIR`, `RUNS_DIR`, `PETRI_NET_*`, `EFLINT_VERIFIER_*`,
-`EFLINT_RUNS_DIR`, `REGDOCS_DIR`, `VECTORIZATION_CONFIG`, ports, …) are listed in the agent READMEs.
+`EFLINT_RUNS_DIR`, `QUALIFICATION_*`, `EFLINT_PROPERTIES_*`, `REGDOCS_DIR`, `VECTORIZATION_CONFIG`, ports, …) are listed in the agent READMEs.
 
 ---
 
 ### 7. Testing
 
 ```bash
-pytest -q                                   # 273 tests, offline by default (scripted LLM + heuristic classifier)
+pytest -q                                   # ~790 tests, offline by default (scripted LLM + heuristic classifier)
 pytest tests/<agent> -q                     # one agent: coordinator, text_to_bpmn, petri_net_generator,
-                                            #   eflint_verifier, text_to_eflint, regulatory_docs
+                                            #   eflint_verifier, text_to_eflint, regulatory_docs,
+                                            #   qualification_proposer, eflint_property_author
 pytest tests/test_coordinator_eflint.py -q  # coordinator ↔ eFLINT verifier routing
 ```
 
@@ -272,13 +305,15 @@ The opt-in engine checks (`EFLINT_VERIFIER_LIVE`, `EFLINT_PROPERTIES_LIVE`, `QUA
 - ✅ **Centralized, Pluggable LLM Access:** One `api/` package for all provider SDK calls; thin provider adapters; config-driven `auto`/`anthropic`/`openai` selection.
 - ✅ **Petri Net Generator Agent:** BPMN / text→BPMN IR / text → workflow Petri net → PNML (+DOT), with structural/workflow-net validation and a bounded soundness check.
 - ✅ **eFLINT Verifier Agent:** Petri net + eFLINT + qualification rules → verdict with counterexample/plan witnesses, via the external eFLINT model-checking service; PNML normalisation; default compliance check; routed by the coordinator with lifecycle transitions.
+- ✅ **Qualification Proposer Agent:** Conversational drafting of qualification rules (one focused question at a time, remembered decisions, deferred mappings), typed rendering, service validation, repair, and explicit acceptance with adoption history.
+- ✅ **eFLINT Property Author Agent:** NL requirements → typed, fully parenthesized LTL properties for a standalone eFLINT specification; review, revise, validate, accept, and bounded checking with counterexample sequence diagrams.
 - ✅ **Text→eFLINT Agent:** Regulatory text → executable eFLINT specification with check/repair loop and scenario simulation; FLINT ontology + SHACL; LLM semantic-role labelling.
 - ✅ **Regulatory Docs Agent:** Document library (content-hash dedup) and provenance-rich, idempotent vectorization into cloud or in-process Qdrant.
 - ✅ **Offline Verification:** The full test suite runs offline using scripted LLM mocks and service fakes.
 
 **Provisioned / Future:**
 - **Semantic Cache:** `QdrantSemanticCache` (find similar/existing projects) — seam shipped, implementation deferred.
-- **eFLINT verification — fewer manual inputs:** draft qualification rules with an LLM and check them with the service's `validate` operation; feed `text_to_eflint` output into verification.
+- **eFLINT verification — fewer manual inputs:** feed `text_to_eflint` output into verification; scenario evaluation, per-rule acceptance and a dedicated review UI for qualification proposals.
 - **Coordinator routing** for the `text_to_eflint` and `regulatory_docs` intents.
 - **Further sub-agents:** simulation (SpiffWorkflow), knowledge graph — behind the same contract.
 - **Executable Workflow Generation:** Direct-execution formats (e.g., SpiffWorkflow).
