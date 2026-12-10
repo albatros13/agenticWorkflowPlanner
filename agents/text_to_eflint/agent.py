@@ -24,6 +24,7 @@ from pydantic import ValidationError
 
 from agents.contract import AgentHandler, AgentManifest, AgentRequest, AgentResult, Capability
 from agents.contract.models import JobStatus
+from agents.contract.operations import REF_SCHEMA, NotFound, run_operation, text_field
 from agents.runs import delete_run, is_run_id, matching_run, new_run_id, read_json, runs_root
 from agents.text_to_bpmn.shaping import default_provider
 
@@ -34,6 +35,9 @@ from .generation.syntax import Program, parse_program
 AGENT_NAME = "text_to_eflint"
 GENERATE_EFLINT = "generate_eflint"
 VALIDATE_EFLINT = "validate_eflint"
+LIST_EFLINT = "list_eflint"
+GET_EFLINT = "get_eflint"
+DELETE_EFLINT = "delete_eflint"  # not advertised, so that chat cannot reach it
 
 MAX_REPAIR_ROUNDS = 5  # keep in sync with GENERATE_INPUT_SCHEMA["properties"]["max_repair_rounds"]
 # Request fields persisted with each run (input.json) so a browsed run shows what produced it.
@@ -101,10 +105,15 @@ class TextToEflintHandler(AgentHandler):
                            input_schema=GENERATE_INPUT_SCHEMA),
                 Capability(intent=VALIDATE_EFLINT, description="Check an eFLINT spec and run its scenarios (no LLM).",
                            input_schema=VALIDATE_INPUT_SCHEMA),
+                Capability(intent=LIST_EFLINT, description="List the stored specifications."),
+                Capability(intent=GET_EFLINT, description="Read a stored specification.", input_schema=REF_SCHEMA),
             ],
         )
 
     def handle(self, request: AgentRequest) -> AgentResult:
+        operation = {LIST_EFLINT: self._list, GET_EFLINT: self._get, DELETE_EFLINT: self._delete}.get(request.intent)
+        if operation:
+            return run_operation(AGENT_NAME, request, operation)
         try:
             if request.intent == GENERATE_EFLINT:
                 return self._generate(request)
@@ -265,8 +274,26 @@ class TextToEflintHandler(AgentHandler):
         return output
 
     def delete_run(self, run_id: str) -> None:
-        """Delete a stored run (KeyError when there is none). Not an intent: chat must not reach it."""
+        """Delete a stored run (KeyError when there is none)."""
         delete_run(self._runs(), run_id, "report.json")
+
+    def _list(self, payload: dict) -> dict:
+        return {"models": [{"ref": run["run_id"], "name": run["title"], **run} for run in self.list_runs()]}
+
+    def _get(self, payload: dict) -> dict:
+        ref = text_field(payload, "ref")
+        try:
+            return {"ref": ref, **self.load_run(ref)}
+        except KeyError as exc:
+            raise NotFound(exc.args[0]) from exc
+
+    def _delete(self, payload: dict) -> dict:
+        ref = text_field(payload, "ref")
+        try:
+            self.delete_run(ref)
+        except KeyError as exc:
+            raise NotFound(exc.args[0]) from exc
+        return {"deleted": ref}
 
     @staticmethod
     def _fail(intent: str, error: str) -> AgentResult:

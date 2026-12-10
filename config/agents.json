@@ -6,7 +6,8 @@
       "description": "Guideline/NL text -> validated BPMN 2.0 (+DMN). Wraps the staged text_to_bpmn pipeline.",
       "transport": "in_process",
       "intents": [
-        "engineer_process"
+        "engineer_process",
+        "compare_bpmn"
       ],
       "base_url": null,
       "timeout_s": 300
@@ -30,7 +31,8 @@
       "description": "BPMN 2.0 XML / text_to_bpmn IR / NL text -> ordinary workflow Petri net (PNML) with structural + soundness validation.",
       "transport": "in_process",
       "intents": [
-        "generate_petri_net"
+        "generate_petri_net",
+        "compare_petri_nets"
       ],
       "base_url": null,
       "timeout_s": 120
@@ -40,7 +42,8 @@
       "description": "BPMN 2.0 XML / text_to_bpmn IR -> Petriflow model (Petri net with roles and decision forms, for the Netgrif platform) with a soundness check.",
       "transport": "in_process",
       "intents": [
-        "generate_petriflow"
+        "generate_petriflow",
+        "compare_petriflow"
       ],
       "base_url": null,
       "timeout_s": 120

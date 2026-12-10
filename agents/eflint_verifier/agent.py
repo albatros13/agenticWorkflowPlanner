@@ -44,6 +44,9 @@ log = logging.getLogger(__name__)
 
 AGENT_NAME = "eflint_verifier"
 VERIFY_EFLINT = "verify_eflint"
+LIST_VERIFICATION = "list_verification"
+SHOW_VERIFICATION = "show_verification"
+DELETE_VERIFICATION = "delete_verification"  # not advertised, so that chat cannot reach it
 
 
 def infer_operation(analysis: str | None) -> str:
@@ -135,8 +138,8 @@ class EflintVerifierHandler(AgentHandler):
                 description="Explain a saved counterexample; suggest process or qualification changes only.",
                 input_schema=ExplainRequest.model_json_schema(),
                 output_schema=AdviceResponse.model_json_schema(),
-            ), Capability(intent='list_verification', description='List project-owned verification runs.'),
-               Capability(intent='show_verification', description='Read a project-owned verification run.')],
+            ), Capability(intent=LIST_VERIFICATION, description="List a project's verification runs, or those outside projects."),
+               Capability(intent=SHOW_VERIFICATION, description='Read such a verification run.')],
         )
 
     # --- plumbing --------------------------------------------------------------------------
@@ -156,20 +159,8 @@ class EflintVerifierHandler(AgentHandler):
 
     # --- entry point -----------------------------------------------------------------------
     def handle(self, request: AgentRequest) -> AgentResult:
-        if request.intent in ('list_verification', 'show_verification'):
-            try:
-                if not request.project_id:
-                    raise ValueError('A project is required')
-                if request.intent == 'show_verification':
-                    saved = self.load_run(request.payload['run_id'])
-                    if saved['report'].get('project_id') != request.project_id:
-                        raise ValueError('Verification does not belong to this project')
-                    output = saved
-                else:
-                    output = {'runs': [row for row in self.list_runs() if row.get('project_id') == request.project_id]}
-                return AgentResult(agent=AGENT_NAME, intent=request.intent, output=output)
-            except (ValueError, KeyError, OSError):
-                return self._fail(request.intent, 'Verification not found for this project.')
+        if request.intent in (LIST_VERIFICATION, SHOW_VERIFICATION, DELETE_VERIFICATION):
+            return self._saved(request)
         if request.intent == EXPLAIN_COUNTEREXAMPLE:
             return self._explain(request)
         if request.intent != VERIFY_EFLINT:
@@ -342,8 +333,27 @@ class EflintVerifierHandler(AgentHandler):
         return {"run_id": run_id, "report": report, "request": request}
 
     def delete_run(self, run_id: str) -> None:
-        """Delete a recorded verification (KeyError when there is none). Not an intent: chat must not reach it."""
+        """Delete a recorded verification (KeyError when there is none)."""
         delete_run(self._runs(), run_id, "report.json")
+
+    def _saved(self, request: AgentRequest) -> AgentResult:
+        """List, show or delete the recorded verifications of the request's project; without a project,
+        those that belong to none."""
+        if request.intent == LIST_VERIFICATION:
+            rows = [row for row in self.list_runs() if row.get("project_id") == request.project_id]
+            return AgentResult(agent=AGENT_NAME, intent=request.intent, output={"runs": rows})
+        run_id = request.payload.get("run_id") or request.payload.get("ref")
+        try:
+            saved = self.load_run(run_id)
+            if saved["report"].get("project_id") != request.project_id:
+                raise KeyError(run_id)
+            if request.intent == DELETE_VERIFICATION:
+                self.delete_run(run_id)
+                saved = {"deleted": run_id}
+        except (ValueError, KeyError, OSError):
+            return self._fail(request.intent, "Verification not found" + (" for this project." if request.project_id else
+                              " among those outside projects.")).model_copy(update={"error_code": "not_found"})
+        return AgentResult(agent=AGENT_NAME, intent=request.intent, output=saved)
 
 
 def _property(r: dict) -> PropertyResult:

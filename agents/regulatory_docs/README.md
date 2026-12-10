@@ -82,6 +82,7 @@ The `default` and `openai-large` profiles need `OPENAI_API_KEY` and
 | Var | Default | Purpose |
 | --- | --- | --- |
 | `REGDOCS_DIR` | `agents/regulatory_docs/storage/documents` | Document library location. |
+| `REGULATORY_DOCS_PORT` | 8111 | Port of the service (`service.py`). |
 | `VECTORIZATION_CONFIG` | `config/vectorization.json` | Vectorization profiles. |
 | `OPENAI_API_KEY` | — | OpenAI embeddings. |
 | `QDRANT_URL` / `QDRANT_API_KEY` | — | Cloud `main` cluster. |
@@ -96,5 +97,4 @@ deletes it) when `QDRANT_URL` / `QDRANT_API_KEY` are set; otherwise it skips.
 ## Next steps
 
 - Use `search_vectors` to feed the semantic cache and verification agents.
-- A contract service (`service.py`) like the other agents have, so this agent can also run over HTTP.
 - End-to-end checks of large-document batching with OpenAI embeddings.

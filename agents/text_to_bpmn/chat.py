@@ -126,10 +126,10 @@ def _change(provider: LLMProvider, run_id: str, run: Path, instructions: str, me
             return None, "Nothing in the model had to change."
         summary = _summary(old_xml, result.bpmn_xml, old_dmn != result.dmn_xml)
         check = build_validation(result.bpmn_xml, result.dmn_xml)
-        problems = check["bpmn_errors"] + check["connectivity_errors"]
+        problems = process.warnings + check["bpmn_errors"] + check["connectivity_errors"]
         new = add_version(run_id, staged, base=base, request=message, summary=summary, root=root)
     if problems:
-        summary += "\nNote that the model has problems: " + "; ".join(problems)
+        summary += "\nNote that the model has problems:\n" + "\n".join(problems)
     return new, summary
 
 

@@ -16,6 +16,7 @@ import threading
 from datetime import datetime, timezone
 from pathlib import Path
 
+from agents.contract.operations import Conflict
 from agents.runs import new_run_id
 
 from .pipeline.pipeline.artifacts import ArtifactStore
@@ -27,7 +28,7 @@ ARTIFACTS = ("evidence", "ir", "terminology", "bpmn", "dmn")
 _lock = threading.RLock()
 
 
-class VersionConflict(RuntimeError):
+class VersionConflict(Conflict):
     """The model is not (or no longer) at the version that the request is about."""
 
 

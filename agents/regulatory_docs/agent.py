@@ -21,6 +21,10 @@ stay in config rather than in code.
 """
 from __future__ import annotations
 
+import base64
+import os
+import tempfile
+from pathlib import Path
 from typing import Callable
 
 from agents.contract import AgentHandler, AgentManifest, AgentRequest, AgentResult, Capability
@@ -45,6 +49,8 @@ DELETE_VECTORS = "delete_vectors"
 INTENTS = (UPLOAD_DOCUMENT, FIND_DOCUMENTS, VECTORIZE_DOCUMENT, LIST_VECTORIZED, SEARCH_VECTORS, DELETE_DOCUMENT,
            DOCUMENT_VECTORS, UPLOAD_VECTORS, DELETE_VECTORS)
 
+MAX_UPLOAD_BYTES = int(os.getenv("REGDOCS_MAX_UPLOAD_BYTES", str(25 * 1024 * 1024)))
+
 EmbedderFactory = Callable[[EmbeddingConfig], Embedder]
 StoreFactory = Callable[[QdrantConfig], VectorStore]
 
@@ -61,7 +67,10 @@ class RegulatoryDocsHandler(AgentHandler):
         config: VectorizationConfig | None = None,
         embedder_factory: EmbedderFactory | None = None,
         store_factory: StoreFactory | None = None,
+        allow_paths: bool = True,
     ):
+        """``allow_paths=False``: refuse to read files of this machine, for callers elsewhere."""
+        self._allow_paths = allow_paths
         self._library = library
         self._config = config
         self._embedder_factory = embedder_factory or build_embedder
@@ -83,16 +92,19 @@ class RegulatoryDocsHandler(AgentHandler):
             capabilities=[
                 Capability(
                     intent=UPLOAD_DOCUMENT,
-                    description="Register a regulatory document from raw text or a file path.",
+                    description="Register a regulatory document: raw text, the contents of a file, or a file path.",
                     input_schema={
                         "type": "object",
                         "properties": {
                             "text": {"type": "string"},
-                            "path": {"type": "string"},
+                            "path": {"type": "string", "description": "not for a remote service"},
+                            "content_base64": {"type": "string"},
+                            "filename": {"type": "string", "description": "of content_base64"},
                             "title": {"type": "string"},
                             "source_document": {"type": "string"},
                         },
-                        "anyOf": [{"required": ["text"]}, {"required": ["path"]}],
+                        "anyOf": [{"required": ["text"]}, {"required": ["path"]},
+                                  {"required": ["content_base64", "filename"]}],
                     },
                 ),
                 Capability(
@@ -160,6 +172,8 @@ class RegulatoryDocsHandler(AgentHandler):
                 return self._upload_vectors(request)
             if request.intent == DELETE_VECTORS:
                 return self._delete_vectors(request)
+        except KeyError as exc:  # no such document or profile
+            return self._fail(request.intent, f"{type(exc).__name__}: {exc}", "not_found")
         except Exception as exc:  # surface library/embedding/Qdrant failures uniformly
             return self._fail(request.intent, f"{type(exc).__name__}: {exc}")
         return self._fail(
@@ -173,7 +187,12 @@ class RegulatoryDocsHandler(AgentHandler):
         payload = request.payload
         text = payload.get("text")
         path = payload.get("path")
-        if path:
+        if path and not self._allow_paths:
+            return self._fail(request.intent, "This service does not read files by path: "
+                              "send 'content_base64' and 'filename' instead.")
+        if payload.get("content_base64"):
+            record = self._add_file(payload["content_base64"], payload.get("filename"), payload.get("title"))
+        elif path:
             record = self._lib().add_from_path(path, name=payload.get("title"))
         elif text and text.strip():
             record = self._lib().add_from_text(
@@ -190,6 +209,18 @@ class RegulatoryDocsHandler(AgentHandler):
             output={"document": record.model_dump(), "profiles": self._cfg().summaries()},
             artifacts_ref=record.doc_id,
         )
+
+    def _add_file(self, content: str, filename: str | None, title: str | None) -> DocumentRecord:
+        name = Path(filename).name if isinstance(filename, str) else ""
+        if not isinstance(content, str) or not name:
+            raise ValueError("'content_base64' needs a 'filename'.")
+        if len(content) * 3 // 4 > MAX_UPLOAD_BYTES + 2:
+            raise ValueError(f"The file exceeds the {MAX_UPLOAD_BYTES}-byte upload limit.")
+        data = base64.b64decode(content, validate=True)
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / f"document{Path(name).suffix or '.md'}"
+            path.write_bytes(data)
+            return self._lib().add_from_path(path, name=title or name)
 
     def _find(self, request: AgentRequest) -> AgentResult:
         records = self._lib().find(request.payload.get("query"))
@@ -475,7 +506,7 @@ class RegulatoryDocsHandler(AgentHandler):
         return self._config
 
     @staticmethod
-    def _fail(intent: str, error: str) -> AgentResult:
+    def _fail(intent: str, error: str, code: str | None = None) -> AgentResult:
         return AgentResult(
-            agent=AGENT_NAME, intent=intent, status=JobStatus.failed, error=error
+            agent=AGENT_NAME, intent=intent, status=JobStatus.failed, error=error, error_code=code
         )

@@ -18,6 +18,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+from agents.contract.operations import NotFound
 from agents.runs import delete_run as _delete_run, is_run_id, runs_root
 
 from .compare import read_bpmn
@@ -29,7 +30,7 @@ from .shaping import build_resources, build_validation
 
 
 
-class RunNotFoundError(LookupError):
+class RunNotFoundError(NotFound):
     """No stored run with that id, or the run has no BPMN model."""
 
 
@@ -153,6 +154,7 @@ def load_run(run_id: str, root: Path | None = None) -> dict:
     doc = (_artifact(run, "document") or {}).get("data") or {}
     uploaded = is_uploaded(bpmn)
     resources = bpmn_resources(bpmn_xml) if uploaded else _resources(model, warnings)
+    ir = (_artifact(run, "ir") or {}).get("data")
     return {
         "run_id": run.name,
         "provider": (bpmn.get("meta") or {}).get("provider", ""),
@@ -166,7 +168,8 @@ def load_run(run_id: str, root: Path | None = None) -> dict:
         "process_name": display_name(run),
         "source_text": doc.get("text", "") if isinstance(doc, dict) else "",
         "source_document": doc.get("source_document", "") if isinstance(doc, dict) else "",
-        "warnings": warnings,
+        "warnings": warnings,  # about the run
+        "model_warnings": ir.get("warnings", []) if isinstance(ir, dict) and not uploaded else [],
     }
 
 

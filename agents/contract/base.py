@@ -7,6 +7,7 @@ same :class:`Agent` surface, so the coordinator is transport-agnostic.
 from __future__ import annotations
 
 import abc
+import os
 
 from .models import AgentManifest, AgentRequest, AgentResult, JobStatus
 
@@ -83,7 +84,9 @@ class HttpAgent(Agent):
                 "HttpAgent requires 'httpx' (pip install httpx). "
                 "It ships in the project's dev extra."
             ) from exc
-        return httpx.Client(base_url=self.base_url, timeout=self.timeout_s)
+        token = os.getenv("AGENT_API_TOKEN")
+        return httpx.Client(base_url=self.base_url, timeout=self.timeout_s,
+                            headers={"Authorization": f"Bearer {token}"} if token else {})
 
     def manifest(self) -> AgentManifest:
         try:

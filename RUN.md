@@ -19,6 +19,8 @@ Agent extras: `text_to_bpmn`, `text_to_eflint`, `coordinator`, `regulatory_docs`
 
 ```bash
 uv run uvicorn agents.coordinator.service:app            --port 8070   # coordinator: chat at /, workbench at /workbench (one worker only)
+uv run uvicorn agents.text_to_bpmn.service:app           --port 8120   # text -> BPMN service
+uv run uvicorn agents.regulatory_docs.service:app        --port 8111   # regulatory docs service
 uv run uvicorn agents.text_to_eflint.service:app         --port 8091   # text -> eFLINT service
 uv run uvicorn agents.petri_net_generator.service:app    --port 8200   # text / BPMN -> Petri net service
 uv run uvicorn agents.petriflow_generator.service:app    --port 8220   # BPMN -> Petriflow service
@@ -36,6 +38,10 @@ uv run uvicorn agents.petriflow_generator.demo.main:app  --port 8230   # Petrifl
 uv run uvicorn agents.text_to_eflint.demo.main:app       --port 8090   # text -> eFLINT demo
 uv run uvicorn agents.eflint_verifier.demo.main:app      --port 8310   # eFLINT verifier demo
 ```
+
+The services' REST API is described in [REST-API-REVIEW-FIX.md](docs/review/REST-API-REVIEW-FIX.md).
+Started with `python -m agents.<agent>.service`, they listen on this machine only; `AGENT_HOST` and
+`AGENT_API_TOKEN` open them to others.
 
 ## External eFLINT model-checking service
 

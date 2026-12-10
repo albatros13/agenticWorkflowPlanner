@@ -58,6 +58,9 @@ class AgentResult(BaseModel):
     output: dict[str, Any] = Field(default_factory=dict)
     artifacts_ref: str | None = None  # e.g. a run_id under runs/
     error: str | None = None
+    # Why it failed, where a caller may want to react: "invalid", "not_found", "conflict" or
+    # "unavailable" (no LLM). None: not known.
+    error_code: str | None = None
 
     @property
     def ok(self) -> bool:

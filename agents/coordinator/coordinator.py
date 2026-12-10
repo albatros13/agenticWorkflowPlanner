@@ -44,6 +44,12 @@ from .projects.store import ProjectNotFoundError, ProjectStore
 from .state.machine import StateMachine, StateMachineError
 
 
+# Comparisons: the intent that lists the models of that kind, and what to call them.
+COMPARABLE = {"compare_bpmn": ("list_bpmn", "BPMN models"),
+              "compare_petri_nets": ("list_petri_nets", "Petri nets"),
+              "compare_petriflow": ("list_petriflow", "Petriflow models")}
+
+
 class CoordinatorResponse(BaseModel):
     reply: str
     intent: str
@@ -56,6 +62,12 @@ class CoordinatorResponse(BaseModel):
 
 
 # How a recognized intent maps onto a lifecycle action, given the current state.
+def _model_warnings(result: AgentResult) -> str:
+    """What the BPMN agent says is wrong with a model that it made."""
+    found = result.output.get("model_warnings") or []
+    return " Check the diagram, because the LLM's answer had mistakes:" + "".join(f"\n- {w}" for w in found) if found else ""
+
+
 def _engineer_action(state: str) -> str | None:
     if state in ("INTENT_CAPTURED", "DESCRIPTION_DRAFTED"):
         return "createModel"
@@ -183,6 +195,8 @@ class Coordinator(WorkbenchCommands, ProjectArtifacts, CounterexampleCommands):
             return self._list_vectorized(project, slots)
         if intent == I.SEARCH_VECTORS:
             return self._search_vectors(project, slots)
+        if intent in COMPARABLE:
+            return self.compare(project, intent, explain=bool(re.search(r"\bexplain\b", prose, re.IGNORECASE)))
         if intent in self._registered:  # an agent registered without a dedicated route
             return self._route_registered(project, intent, slots, prose, attachments, bpmn_xml)
         return CoordinatorResponse(
@@ -262,7 +276,7 @@ class Coordinator(WorkbenchCommands, ProjectArtifacts, CounterexampleCommands):
             self._note(project, intent, result, f"Saved edited {filename}")
             self.store.save(project)
         return self._reply(project, intent, agent_result=result,
-                           reply=f"Updated {filename}. Previous verification is outdated.")
+                           reply=f"Updated {filename}. Previous verification is outdated." + _model_warnings(result))
 
     def _edit_qualification(self, project: Project, instructions: str) -> CoordinatorResponse:
         """Use the accepted proposal, or the most recent draft when no rules are active."""
@@ -407,7 +421,8 @@ class Coordinator(WorkbenchCommands, ProjectArtifacts, CounterexampleCommands):
             self.store.save(project)
         self.cache.index_project(project)
         return self._reply(project, I.ENGINEER_PROCESS, agent_result=result,
-                           reply=f"Generated a BPMN model for '{project.name}' (now {project.state}).")
+                           reply=f"Generated a BPMN model for '{project.name}' (now {project.state})."
+                           + _model_warnings(result))
 
     def _verify(self, user_id: str, pid: str | None, slots: dict | None = None,
                 attachments: dict | None = None, bpmn_xml: str | None = None) -> CoordinatorResponse:
@@ -1094,6 +1109,46 @@ class Coordinator(WorkbenchCommands, ProjectArtifacts, CounterexampleCommands):
         return self._reply(project, intent, needs_input=True, agent_result=result, reply=f"{what}: {result.error}")
 
     # --- capability discovery --------------------------------------------------------------
+    def compare(self, project: Project | None, intent: str, *, refs: list[str] | None = None,
+                explain: bool = False) -> CoordinatorResponse:
+        """Compare two of the project's models: ``refs``, else its last two of that kind."""
+        list_intent, label = COMPARABLE[intent]
+        if project is None:
+            return self._no_project(intent)
+        agent = self.registry.get_for_intent(intent)
+        if agent is None:
+            return self._reply(project, intent, needs_input=True, reply=f"No agent is available to compare {label}.")
+        if refs is None:
+            listed = agent.invoke(AgentRequest(intent=list_intent, project_id=project.id, correlation_id=uuid.uuid4().hex))
+            if not listed.ok:
+                return self._reply(project, intent, needs_input=True, agent_result=listed,
+                                   reply=f"The {label} could not be listed: {listed.error}")
+            stored = {row["ref"] for row in listed.output["models"]}
+            refs = [ref for ref in dict.fromkeys(project.runs) if ref in stored][-2:]
+            if len(refs) < 2:
+                return self._reply(project, intent, needs_input=True,
+                                   reply=f"This project does not have two {label} to compare yet.")
+        elif not set(refs) <= set(project.runs):  # a project's user sees no models of others
+            return self._reply(project, intent, needs_input=True, reply=f"Those are not {label} of this project.",
+                               agent_result=AgentResult(agent="coordinator", intent=intent, status=JobStatus.failed,
+                                                        error_code="not_found",
+                                                        error=f"Those are not {label} of this project."))
+        result = self._invoke(intent, {"refs": refs, "explain": explain}, project)
+        if not result.ok:
+            return self._reply(project, intent, needs_input=True, agent_result=result,
+                               reply=f"The {label} could not be compared: {result.error}")
+        comparison = result.output["comparison"]
+        if comparison["identical"]:
+            reply = f"The two {label} ({refs[0]} and {refs[1]}) are the same."
+        else:
+            words = {"matched": "the same", "different": "different", "only_a": "only in A", "only_b": "only in B"}
+            lines = [f"- {part}: " + ", ".join(f"{n} {words.get(status, status)}" for status, n in counts.items() if n)
+                     for part, counts in comparison["summary"].items() if any(counts.values())]
+            reply = f"Compared the {label} A ({refs[0]}) and B ({refs[1]}):\n" + "\n".join(lines)
+        if "explanation" in result.output:
+            reply += "\n" + result.output["explanation"]["summary"]
+        return self._reply(project, intent, reply=reply, agent_result=result)
+
     def _capabilities_text(self) -> str:
         lines = "\n".join(f"- {c.intent.replace('_', ' ')} ({c.agent}): {c.description}"
                           for c in self.registry.capabilities())

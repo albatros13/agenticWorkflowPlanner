@@ -13,7 +13,7 @@ from __future__ import annotations
 import os
 
 from agents.contract import AgentRegistry
-from agents.contract.service import make_agent_app
+from agents.contract.service import make_agent_app, serve
 from agents.eflint_verifier.agent import EflintVerifierHandler
 from agents.paths import AGENTS_CONFIG
 
@@ -31,9 +31,7 @@ app = create_app()
 
 
 def main() -> None:  # pragma: no cover - manual entrypoint
-    import uvicorn
-
-    uvicorn.run(app, host="0.0.0.0", port=int(os.getenv("QUALIFICATION_PROPOSER_PORT", "8400")))
+    serve(app, int(os.getenv("QUALIFICATION_PROPOSER_PORT", "8400")))
 
 
 if __name__ == "__main__":  # pragma: no cover

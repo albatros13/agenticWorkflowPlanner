@@ -8,11 +8,10 @@ task and decision in the model can be traced back to the line or page it came fr
 
 - **Intent:** `engineer_process` (payload: `text`, optional `process_name`).
 - **Intent:** `compare_bpmn` (payload: `run_ids` of two stored runs, or `bpmn_a` and `bpmn_b` as XML;
-  optional `explain`): compares two models, see [Comparing models](#comparing-models). Not routed
-  from the coordinator's chat.
+  optional `explain`): compares two models, see [Comparing models](#comparing-models).
 - **Intent:** `discuss_process` (payload: `run_id`, `message`, optional `version`): answers a question
   about a stored model or changes it, see [Asking about and changing a model](#asking-about-and-changing-a-model).
-  Not routed from the coordinator's chat either.
+  Not routed from the coordinator's chat.
 - **Registered:** in-process in `config/agents.json`; the coordinator routes process descriptions
   and "refine the model" requests to it.
 - **Run instructions:** [`RUN.md`](../../RUN.md).
@@ -23,8 +22,10 @@ task and decision in the model can be traced back to the line or page it came fr
    PDF, splits it into section-aware chunks, and has the LLM extract atomic statements, each
    anchored to its source location.
 2. **Intermediate representation** (`ir/`, `logic/`): the LLM interprets the evidence into a
-   Pydantic model of the process: actors, elements, relations and thresholds. Elements that are not
-   backed by extracted evidence are rejected.
+   Pydantic model of the process: actors, elements, relations and thresholds. Mistakes in the
+   LLM's answer, such as an unknown status or a connection to a missing element, are repaired or
+   left out, with a warning above the diagram (`model_warnings` in the output). Elements that are
+   not backed by extracted evidence are marked `AMBIGUOUS`. A change of a model is refused if steps or connections would be lost.
 3. **Terminology grounding** (`terminology/`, `config/terminology.json`): maps clinical terms to
    controlled vocabularies (SNOMED / LOINC) without changing the source wording.
 4. **Deterministic compilation** (`bpmn/`, `dmn/`): renders the IR into BPMN 2.0 (with automatic

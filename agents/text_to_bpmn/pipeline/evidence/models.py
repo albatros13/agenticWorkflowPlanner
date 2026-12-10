@@ -25,6 +25,7 @@ class EvidenceSet(BaseModel):
     document_id: str
     document_hash: str
     items: list[EvidenceItem] = Field(default_factory=list)
+    warnings: list[str] = Field(default_factory=list)  # for the user
 
     def ids(self) -> set[str]:
         return {i.id for i in self.items}

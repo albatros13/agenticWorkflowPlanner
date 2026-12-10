@@ -6,6 +6,7 @@ Endpoints:
 * ``POST /coordinator/message``          — main NL entry point
 * ``GET  /coordinator/projects``         — list a user's projects
 * ``GET  /coordinator/projects/{id}``    — project detail (state, runs, history)
+* ``POST /coordinator/projects/{id}/compare`` — compare two of the project's models
 * ``GET  /health``
 """
 from __future__ import annotations
@@ -28,6 +29,7 @@ from .projects.store import ProjectNotFoundError
 from .artifacts import RevisionConflict
 from .workbench import WorkbenchAction, WorkbenchPatch, ArtifactKind, project_view
 from agents.contract.base import AgentError
+from agents.contract.service import output_of, serve
 
 app = FastAPI(title="Coordinator agent")
 # Built on first use, not at import: importing the module (tests, tooling) must not construct every
@@ -104,6 +106,22 @@ def import_artifact(project_id: str, body: ArtifactImportRequest,
     response = _get().import_artifact(uid, project_id, body.kind, body.source, body.expected_revision)
     if response.needs_input:
         raise HTTPException(status_code=400 if response.project else 404, detail=response.reply)
+    return response
+
+
+class CompareRequest(BaseModel):
+    kind: Literal["bpmn", "petri_net", "petriflow"]
+    refs: list[str] | None = Field(default=None, min_length=2, max_length=2,
+                                   description="two of the project's runs; default: its last two of that kind")
+    explain: bool = False
+
+
+@app.post("/coordinator/projects/{project_id}/compare")
+def compare_models(project_id: str, body: CompareRequest, user_id: str | None = None) -> CoordinatorResponse:
+    intent = {"bpmn": "compare_bpmn", "petri_net": "compare_petri_nets", "petriflow": "compare_petriflow"}[body.kind]
+    response = _get().compare(_project(_user(user_id), project_id), intent, refs=body.refs, explain=body.explain)
+    if response.agent_result:
+        output_of(response.agent_result)
     return response
 
 
@@ -235,9 +253,7 @@ if STATIC_DIR.exists():
 
 
 def main() -> None:  # pragma: no cover - manual entrypoint
-    import uvicorn
-
-    uvicorn.run(app, host="0.0.0.0", port=int(os.getenv("COORDINATOR_PORT", "8000")))
+    serve(app, int(os.getenv("COORDINATOR_PORT", "8000")), has_token=False)
 
 
 if __name__ == "__main__":  # pragma: no cover

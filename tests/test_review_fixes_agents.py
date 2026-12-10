@@ -2,6 +2,7 @@
 the review found untested (shared service endpoints, HttpAgent errors, eflint_verifier service)."""
 from __future__ import annotations
 
+import time
 import json
 from types import SimpleNamespace
 
@@ -36,6 +37,15 @@ class _Echo:
                            status=JobStatus.succeeded if ok else JobStatus.failed, error=None if ok else "no")
 
 
+def finished(client, job):
+    deadline = time.monotonic() + 5
+    while job["status"] in ("queued", "running"):
+        assert time.monotonic() < deadline, job
+        time.sleep(0.01)
+        job = client.get(f"/agent/jobs/{job['job_id']}").json()
+    return job
+
+
 def test_shared_service_serves_the_contract_and_reads_the_handler_per_request():
     handler = {"h": _Echo()}
     client = TestClient(make_agent_app("echo", lambda: handler["h"]))
@@ -43,8 +53,9 @@ def test_shared_service_serves_the_contract_and_reads_the_handler_per_request():
     assert client.get("/agent/manifest").json()["name"] == "echo"
 
     job = client.post("/agent/invoke", json={"intent": "x", "payload": {"ok": False}}).json()
-    assert job["status"] == "failed" and job["error"] == "no"
-    assert client.get(f"/agent/jobs/{job['job_id']}").json()["result"]["output"] == {"ok": False}
+    done = finished(client, job)
+    assert done["status"] == "failed" and done["error"] == "no"
+    assert done["result"]["output"] == {"ok": False}
     assert client.get("/agent/jobs/nope").json()["error"] == "unknown job"
 
     class Other(_Echo):
@@ -58,7 +69,7 @@ def test_shared_service_serves_the_contract_and_reads_the_handler_per_request():
 def test_job_table_is_bounded():
     table = JobTable(max_jobs=2)
     for i in range(3):
-        table.add(Job(job_id=str(i)))
+        table.add(Job(job_id=str(i), status=JobStatus.succeeded))
     assert len(table) == 2 and table.get("0").error == "unknown job" and table.get("2").job_id == "2"
 
 

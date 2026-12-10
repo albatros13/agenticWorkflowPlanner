@@ -12,7 +12,6 @@ Nothing is sent to Netgrif: to run a model there, download it and open it in the
 """
 from __future__ import annotations
 
-import json
 import re
 import shutil
 from pathlib import Path
@@ -25,6 +24,7 @@ from pydantic import BaseModel, Field
 
 from demo_ui import mount_demo_ui
 
+from agents.contract.operations import NotFound
 from agents.petri_net_generator.from_bpmn_run import default_runs_dir, list_runs
 from agents.text_to_bpmn.pipeline.config import Settings
 from agents.text_to_bpmn.pipeline.llm.base import LLMError
@@ -33,8 +33,8 @@ from agents.text_to_bpmn.shaping import default_provider
 from ..agent import PetriflowGeneratorHandler
 from ..compare import compare_petriflow, explain_models
 from ..from_bpmn_run import convert_run
-from ..generator import MODEL_FILE, sha256
 from ..model import InvalidPetriflow, read_xml
+from ..store import list_models, model_path, read_model
 from ..uploads import check_petriflow, store_petriflow
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
@@ -63,57 +63,26 @@ class CompareRequest(BaseModel):
 
 
 def _model_path(ref: str) -> Path:
-    if not _REF.match(ref):
-        raise HTTPException(400, "invalid model reference")
-    path = _handler.runs() / ref / MODEL_FILE
-    if not path.is_file():
-        raise HTTPException(404, f"no saved Petriflow model {ref!r}")
-    return path
-
-
-def _response(run: Path) -> dict:
     try:
-        data = json.loads((run / "response.json").read_text(encoding="utf-8"))
-        return data if isinstance(data, dict) else {}
-    except (OSError, ValueError):
-        return {}
+        return model_path(_handler.runs(), ref)
+    except NotFound as exc:
+        raise HTTPException(404, str(exc)) from exc
 
 
 def _load(ref: str):
     """A saved model: its XML, the model and the response that was saved with it."""
-    path = _model_path(ref)
-    xml = path.read_text(encoding="utf-8")
+    _model_path(ref)
+    xml, response = read_model(_handler.runs(), ref)
     try:
-        return xml, read_xml(xml), _response(path.parent)
+        return xml, read_xml(xml), response
     except InvalidPetriflow as exc:
         raise HTTPException(422, str(exc)) from exc
 
 
-def _bpmn_hashes() -> dict[str, str]:
-    """The hash of the current BPMN of each text_to_bpmn run."""
-    root, hashes = default_runs_dir(), {}
-    for path in root.glob("*/bpmn.json") if root.is_dir() else ():
-        try:
-            hashes[path.parent.name] = sha256(json.loads(path.read_text(encoding="utf-8"))["data"])
-        except (OSError, ValueError, KeyError, TypeError, AttributeError):
-            pass
-    return hashes
-
-
 @app.get("/api/models")
 def models() -> dict:
-    """The saved models, newest first. ``source_current``: whether the run that a model was made from
-    still has the same BPMN (None: not known)."""
-    root, rows, hashes = _handler.runs(), [], _bpmn_hashes()
-    for path in root.glob(f"*/{MODEL_FILE}") if root.is_dir() else ():
-        d = _response(path.parent)
-        run_id, digest = d.get("source_run_id"), d.get("source_sha256")
-        rows.append({"ref": path.parent.name, "name": d.get("process_name", ""), "input_type": d.get("input_type", ""),
-                     "soundness": (d.get("validation") or {}).get("soundness"), "summary": d.get("model_summary"),
-                     "source_run_id": run_id,
-                     "source_current": hashes[run_id] == digest if digest and run_id in hashes else None,
-                     "modified": path.stat().st_mtime})
-    return {"runs_dir": str(root), "models": sorted(rows, key=lambda r: r["modified"], reverse=True)}
+    """The saved models, newest first."""
+    return {"runs_dir": str(_handler.runs()), "models": list_models(_handler.runs())}
 
 
 @app.post("/api/models")

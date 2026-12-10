@@ -94,6 +94,7 @@ class Pipeline:
         process = ProcessLogicInterpreter(self.provider, self.settings).interpret(
             evidence, process_name=process_name
         )
+        process.warnings = evidence.warnings + process.warnings
         self.store.save("ir", process, meta=self._meta({"n_elements": len(process.elements)}))
         return process
 

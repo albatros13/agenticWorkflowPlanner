@@ -36,7 +36,7 @@ from agents.text_to_bpmn.shaping import default_provider
 from ..agent import PetriNetGeneratorHandler
 from ..compare import compare_nets, explain_nets
 from ..from_bpmn_run import convert_run, default_runs_dir, list_runs
-from ..generator import sha256
+from ..store import list_nets
 from ..uploads import store_pnml
 from .view import PnmlError, build_view, fire, parse_pnml, to_dot
 
@@ -121,57 +121,10 @@ def health() -> dict:
     return {"status": "ok", "server_svg": shutil.which("dot") is not None}
 
 
-def _bpmn_hashes() -> dict[str, tuple[str, set[str]]]:
-    """Of each text_to_bpmn run: the hash of its current BPMN, and those of all its versions."""
-    def of(path: Path) -> str:
-        try:
-            return sha256(json.loads(path.read_text(encoding="utf-8"))["data"])
-        except (OSError, ValueError, KeyError, TypeError, AttributeError):
-            return ""
-
-    root = default_runs_dir()
-    if not root.is_dir():
-        return {}
-    return {run.name: (of(run / "bpmn.json"), {of(p) for p in run.glob("bpmn*.json")} - {""})
-            for run in root.iterdir() if (run / "bpmn.json").is_file()}
-
-
-def _source(response: dict, models: dict[str, tuple[str, set[str]]]) -> tuple[str | None, bool | None]:
-    """The text_to_bpmn run a net was made from, and whether that still has the same BPMN (None: not
-    known). A net that does not name its run (the coordinator's) is recognized by the BPMN it was made from."""
-    digest, run_id = response.get("source_sha256"), response.get("source_run_id")
-    if not run_id and digest:
-        run_id = next((r for r, (_, versions) in sorted(models.items()) if digest in versions), None)
-    current = models[run_id][0] == digest if run_id in models and digest else None
-    return run_id, current
-
-
 @app.get("/api/nets")
 def nets() -> dict:
     """Nets saved by the generator, newest first."""
-    rows = []
-    root = _runs()
-    models = _bpmn_hashes()
-    if root.is_dir():
-        for run in root.iterdir():
-            pnml = run / "net.pnml"
-            if not pnml.is_file():
-                continue
-            row = {"ref": run.name, "name": "", "input_type": "", "soundness": None, "summary": None,
-                   "source_run_id": None, "source_current": None,
-                   "modified": pnml.stat().st_mtime}
-            resp = run / "response.json"
-            if resp.is_file():
-                try:
-                    d = json.loads(resp.read_text(encoding="utf-8"))
-                    row.update(name=d.get("process_name", ""), input_type=d.get("input_type", ""),
-                               soundness=(d.get("validation") or {}).get("soundness"), summary=d.get("net_summary"))
-                    row["source_run_id"], row["source_current"] = _source(d, models)
-                except ValueError:
-                    pass
-            rows.append(row)
-    rows.sort(key=lambda r: r["modified"], reverse=True)
-    return {"runs_dir": str(root), "nets": rows}
+    return {"runs_dir": str(_runs()), "nets": list_nets(_runs())}
 
 
 @app.post("/api/nets")

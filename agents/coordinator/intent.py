@@ -57,7 +57,7 @@ INTENTS = [
     "propose_qualification", "repair_qualification", "validate_qualification", "show_qualification",
     *BUILTIN_INTENTS, ENGINEER_PROCESS, GENERATE_PETRI_NET, GENERATE_PETRIFLOW, VERIFY_EFLINT, GENERATE_EFLINT,
     VALIDATE_EFLINT, UPLOAD_DOCUMENT, FIND_DOCUMENTS, VECTORIZE_DOCUMENT, LIST_VECTORIZED,
-    SEARCH_VECTORS,
+    SEARCH_VECTORS, "compare_bpmn", "compare_petri_nets", "compare_petriflow",
 ]
 
 # A BPMN 2.0 document pasted into a chat message (optionally with an XML declaration).
@@ -313,6 +313,7 @@ class HeuristicIntentClassifier(IntentClassifier):
     """
 
     def __init__(self, registered_intents: list[str] | None = None):
+        self._registered = frozenset(registered_intents or [])
         self._named = {
             intent: re.compile(_LEAD + r"\s+".join(map(re.escape, intent.split("_"))) + r"\b", _RE)
             for intent in registered_intents or [] if intent not in INTENTS
@@ -338,6 +339,13 @@ class HeuristicIntentClassifier(IntentClassifier):
             return IntentResult(intent="propose_qualification", confidence=0.8)
         if _CAPABILITIES.search(head):
             return IntentResult(intent=LIST_CAPABILITIES, confidence=0.8)
+        compare = _COMPARE.search(head) if command else None
+        if compare:
+            kind = compare["kind"].lower()
+            intent = ("compare_petriflow" if kind == "petriflow" else
+                      "compare_bpmn" if kind == "bpmn" else "compare_petri_nets")
+            if intent in self._registered:
+                return IntentResult(intent=intent, confidence=0.8)
         for intent, pattern in self._named.items():
             if pattern.search(text):
                 return IntentResult(intent=intent, confidence=0.7)
@@ -412,6 +420,7 @@ _VERIFY = re.compile(r"\b(?:verif(?:y|ies|ied|ying|ication)|checks?|checked|chec
                      r"conform\w*|violat\w*)\b", re.IGNORECASE)
 _PETRI = re.compile(r"\bpetri\w*|\bpnml\b|\bworkflow[\s-]+nets?\b|\bwoped\b|\bplace/transition\b", re.IGNORECASE)
 _PETRIFLOW = re.compile(r"\bpetriflow\b|\bnetgrif\b", re.IGNORECASE)  # not a Petri net request
+_COMPARE = re.compile(_LEAD + r"compare\s+(?:[\w']+\s+){0,4}?(?P<kind>bpmn|petriflow|petri[\s-]?nets?)\b", re.IGNORECASE)
 _LIST_PROJECTS = re.compile(_LEAD + r"(?:list|show|display)\b(?:\s+[\w']+){0,3}?\s+projects?\b|"
                             r"\b(?:my|all)\s+projects\b", re.IGNORECASE)
 _DELETE_PROJECT = re.compile(r"\b(?:delete|remove|discard|drop)\s+(?:(?:this|the|my|that|current|our)\s+)?"
@@ -461,6 +470,9 @@ _GUIDANCE = {
                         "project's model into a Petri net / workflow net / PNML. Put only the process "
                         "description itself (if the message contains one) in process_description, "
                         "without the instruction.",
+    "compare_bpmn": "compare the last two BPMN models of the current project.",
+    "compare_petri_nets": "compare the last two Petri nets of the current project.",
+    "compare_petriflow": "compare the last two Petriflow models of the current project.",
     GENERATE_PETRIFLOW: "translate an attached BPMN model or the current project's BPMN model into a "
                         "Petriflow model (for Netgrif). Only when Petriflow or Netgrif is named.",
     VERIFY_EFLINT: "verify/check the process (its Petri net or BPMN model) against an eFLINT / "
@@ -535,7 +547,7 @@ class LLMIntentClassifier(IntentClassifier):
         self._schema = _schema(intents)
         self._system = _system_prompt(intents, descriptions)
         self._fallback = fallback or HeuristicIntentClassifier(
-            registered_intents=[i for i in intents if i not in INTENTS])
+            registered_intents=intents)
 
     def classify(self, text: str, *, context: dict | None = None) -> IntentResult:
         ctx = f"\nContext: {context}" if context else ""

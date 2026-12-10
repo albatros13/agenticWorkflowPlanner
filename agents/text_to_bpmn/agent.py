@@ -10,6 +10,7 @@ from typing import Callable
 
 from agents.contract import AgentHandler, AgentManifest, AgentRequest, AgentResult, Capability
 from agents.contract.models import JobStatus
+from agents.contract.operations import REF_SCHEMA, error_code, run_operation, text_field
 from agents.runs import matching_run, new_run_id
 
 from .chat import ChangeFailed, chat
@@ -18,13 +19,33 @@ from .pipeline.config import Settings
 from .pipeline.llm.base import LLMError, LLMProvider
 from .pipeline.pipeline.artifacts import ArtifactStore
 from .pipeline.pipeline.runner import Pipeline
-from .runs import RunNotFoundError, load_model, runs_dir as default_runs_dir
-from .versions import VersionConflict, find_version
+from .runs import RunNotFoundError, delete_run, list_runs, load_model, load_run, runs_dir as default_runs_dir
+from .uploads import check_bpmn, store_bpmn
+from .versions import VersionConflict, chat_log, clone, find_version, go_to, history
 from .shaping import build_resources, build_validation, select_provider
 
 ENGINEER_PROCESS = "engineer_process"
 COMPARE_BPMN = "compare_bpmn"
 DISCUSS_PROCESS = "discuss_process"
+LIST_BPMN = "list_bpmn"
+GET_BPMN = "get_bpmn"
+STORE_BPMN = "store_bpmn"
+SET_BPMN_VERSION = "set_bpmn_version"
+CLONE_BPMN = "clone_bpmn"
+DELETE_BPMN = "delete_bpmn"  # not advertised, so that chat cannot reach it
+
+_VERSION_SCHEMA = {
+    "type": "object",
+    "properties": {"ref": {"type": "string"}, "version": {"type": "integer"},
+                   "base": {"type": "integer", "description": "refuse unless this is the current version"}},
+    "required": ["ref", "version"],
+}
+_CLONE_SCHEMA = {
+    "type": "object",
+    "properties": {"ref": {"type": "string"}, "name": {"type": "string"},
+                   "version": {"type": "integer", "description": "default: the current one"}},
+    "required": ["ref"],
+}
 
 
 class TextToBpmnHandler(AgentHandler):
@@ -103,6 +124,16 @@ class TextToBpmnHandler(AgentHandler):
                         "required": ["run_id", "message"],
                     },
                 ),
+                Capability(intent=LIST_BPMN, description="List the stored models."),
+                Capability(intent=GET_BPMN, input_schema=REF_SCHEMA,
+                           description="Read a stored model, with its versions and the conversation about it."),
+                Capability(intent=STORE_BPMN, description="Store a BPMN model as it is.", input_schema={
+                    "type": "object", "properties": {"source": {"type": "string"}, "name": {"type": "string"}},
+                    "required": ["source"]}),
+                Capability(intent=SET_BPMN_VERSION, input_schema=_VERSION_SCHEMA,
+                           description="Go to another version of a stored model (undo, redo)."),
+                Capability(intent=CLONE_BPMN, input_schema=_CLONE_SCHEMA,
+                           description="Copy a version of a stored model to a model of its own."),
             ],
         )
 
@@ -111,6 +142,10 @@ class TextToBpmnHandler(AgentHandler):
             return self._compare(request)
         if request.intent == DISCUSS_PROCESS:
             return self._discuss(request)
+        operation = {LIST_BPMN: self._list, GET_BPMN: self._get, STORE_BPMN: self._store, CLONE_BPMN: self._clone,
+                     SET_BPMN_VERSION: self._set_version, DELETE_BPMN: self._delete}.get(request.intent)
+        if operation:
+            return run_operation("text_to_bpmn", request, operation)
         if request.intent != ENGINEER_PROCESS:
             return AgentResult(
                 agent="text_to_bpmn",
@@ -176,6 +211,7 @@ class TextToBpmnHandler(AgentHandler):
             "dmn_xml": model.dmn_xml,
             "resources": build_resources(evidence, process, annotations, model),
             "validation": build_validation(model.bpmn_xml, model.dmn_xml),
+            "model_warnings": process.warnings,
         }
         if instructions:
             output["uncertainties"] = process.uncertainties
@@ -188,11 +224,14 @@ class TextToBpmnHandler(AgentHandler):
         )
 
     def _compare(self, request: AgentRequest) -> AgentResult:
-        """Compare two stored runs (``run_ids``) or two BPMN documents (``bpmn_a``, ``bpmn_b``)."""
-        def fail(error: str) -> AgentResult:
-            return AgentResult(agent="text_to_bpmn", intent=request.intent, status=JobStatus.failed, error=error)
+        """Compare two stored runs (``run_ids``) or two BPMN documents (``bpmn_a``, ``bpmn_b``). As with the
+        other agents, they may also be called ``refs``, ``a`` and ``b``."""
+        def fail(error: str, code: str | None = "invalid") -> AgentResult:
+            return AgentResult(agent="text_to_bpmn", intent=request.intent, status=JobStatus.failed, error=error,
+                               error_code=code)
 
-        p = request.payload
+        names = {"refs": "run_ids", "a": "bpmn_a", "b": "bpmn_b"}
+        p = {names.get(key, key): value for key, value in request.payload.items()}
         run_ids = p.get("run_ids")
         try:
             if run_ids is not None:
@@ -213,13 +252,15 @@ class TextToBpmnHandler(AgentHandler):
                     max_tokens=settings.max_tokens)
                 output["provider"] = provider.name
         except (RunNotFoundError, InvalidBpmn, LLMError) as exc:
-            return fail(str(exc))
+            return fail(str(exc), "unavailable" if isinstance(exc, LLMError) else error_code(exc))
         return AgentResult(agent="text_to_bpmn", intent=request.intent, status=JobStatus.succeeded, output=output)
 
     def _discuss(self, request: AgentRequest) -> AgentResult:
-        """Answer or carry out ``message`` about the model of the stored run ``run_id``."""
-        def fail(error: str) -> AgentResult:
-            return AgentResult(agent="text_to_bpmn", intent=request.intent, status=JobStatus.failed, error=error)
+        """Answer or carry out ``message`` about the model of the stored run ``run_id``. If that changed
+        the model, the output has the new one too."""
+        def fail(error: str, code: str | None = "invalid") -> AgentResult:
+            return AgentResult(agent="text_to_bpmn", intent=request.intent, status=JobStatus.failed, error=error,
+                               error_code=code)
 
         p = request.payload
         message = p.get("message")
@@ -229,8 +270,49 @@ class TextToBpmnHandler(AgentHandler):
             settings = self._settings or Settings.from_env()
             provider = self._provider or self._provider_factory(settings)
             output = chat(provider, p.get("run_id"), message.strip(), version=p.get("version"), settings=settings)
+            if output["version"] is not None:
+                output["bpmn_xml"] = load_model(p["run_id"])["bpmn_xml"]
         except (RunNotFoundError, VersionConflict, ChangeFailed, LLMError) as exc:
-            return fail(str(exc))
+            return fail(str(exc), "unavailable" if isinstance(exc, LLMError) else error_code(exc))
         output |= {"run_id": p["run_id"], "provider": provider.name}
         return AgentResult(agent="text_to_bpmn", intent=request.intent, status=JobStatus.succeeded,
                            output=output, artifacts_ref=p["run_id"])
+
+    # --- stored models --------------------------------------------------------------------------
+    def _list(self, payload: dict) -> dict:
+        return {"models": [{"ref": run["run_id"], "name": run["process_name"], **run} for run in list_runs()]}
+
+    def _get(self, payload: dict) -> dict:
+        ref = text_field(payload, "ref")
+        run = load_run(ref)
+        return {"ref": ref, "name": run["process_name"], "source": run["bpmn_xml"], **run,
+                "history": history(ref), "chat": chat_log(ref)}
+
+    def _store(self, payload: dict) -> dict:
+        checked = check_bpmn(text_field(payload, "source").encode("utf-8"))
+        ref = store_bpmn(checked, name=text_field(payload, "name", required=False))  # ValueError if it has errors
+        return {"ref": ref, "warnings": checked.warnings}
+
+    def _set_version(self, payload: dict) -> dict:
+        ref, version = text_field(payload, "ref"), _version(payload)
+        if version is None:
+            raise ValueError("payload.version is required.")
+        go_to(ref, version, base=_version(payload, "base"))
+        return self._get(payload)
+
+    def _clone(self, payload: dict) -> dict:
+        ref, version = text_field(payload, "ref"), _version(payload)
+        return {"ref": clone(ref, history(ref)["current"] if version is None else version,
+                             name=text_field(payload, "name", required=False))}
+
+    def _delete(self, payload: dict) -> dict:
+        ref = text_field(payload, "ref")
+        delete_run(ref)
+        return {"deleted": ref}
+
+
+def _version(payload: dict, name: str = "version") -> int | None:
+    value = payload.get(name)
+    if value is not None and (not isinstance(value, int) or isinstance(value, bool)):
+        raise ValueError(f"payload.{name} must be a whole number.")
+    return value

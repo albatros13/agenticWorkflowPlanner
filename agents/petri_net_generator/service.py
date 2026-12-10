@@ -3,7 +3,7 @@
     uvicorn agents.petri_net_generator.service:app --port 8200
 
 Serves the shared agent contract (``/agent/manifest``, ``/agent/invoke_sync``, ``/agent/invoke``,
-``/agent/jobs/{id}``) plus a typed convenience endpoint ``POST /generate``. Point the coordinator
+``/agent/jobs/{id}``) plus a typed convenience endpoint ``POST /generate``, and the saved nets under ``/models``. Point the coordinator
 at it with ``transport: http, base_url: http://localhost:8200`` in ``config/agents.json``.
 """
 from __future__ import annotations
@@ -14,13 +14,16 @@ import uuid
 from fastapi.responses import JSONResponse
 
 from agents.contract import AgentRequest
-from agents.contract.service import make_agent_app
+from agents.contract.service import add_model_routes, make_agent_app, serve
 
-from .agent import GENERATE_PETRI_NET, PetriNetGeneratorHandler
+from .agent import (COMPARE_PETRI_NETS, DELETE_PETRI_NET, GENERATE_PETRI_NET, GET_PETRI_NET, LIST_PETRI_NETS,
+                    STORE_PETRI_NET, PetriNetGeneratorHandler)
 from .schemas import GenerateRequest, GenerateResponse
 
 _handler = PetriNetGeneratorHandler()
 app = make_agent_app("petri_net_generator agent", lambda: _handler)  # shared contract endpoints
+add_model_routes(app, lambda: _handler, list_=LIST_PETRI_NETS, get=GET_PETRI_NET, store=STORE_PETRI_NET,
+                 delete=DELETE_PETRI_NET, compare=COMPARE_PETRI_NETS)
 
 
 @app.post("/generate", response_model=GenerateResponse)
@@ -34,9 +37,7 @@ def generate(body: GenerateRequest):
 
 
 def main() -> None:  # pragma: no cover - manual entrypoint
-    import uvicorn
-
-    uvicorn.run(app, host="0.0.0.0", port=int(os.getenv("PETRI_NET_PORT", "8200")))
+    serve(app, int(os.getenv("PETRI_NET_PORT", "8200")))
 
 
 if __name__ == "__main__":  # pragma: no cover

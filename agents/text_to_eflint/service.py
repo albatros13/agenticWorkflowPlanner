@@ -4,7 +4,7 @@
 
 Serves the shared agent contract (``/agent/manifest``, ``/agent/invoke_sync``, ``/agent/invoke``,
 ``/agent/jobs/{id}``) plus convenience endpoints ``POST /generate`` and ``POST /validate`` that
-take the intent payload directly. Point the coordinator at it with ``transport: http,
+take the intent payload directly, and the stored specifications under ``/models``. Point the coordinator at it with ``transport: http,
 base_url: http://localhost:8091`` in ``config/agents.json``.
 """
 from __future__ import annotations
@@ -15,12 +15,13 @@ import uuid
 from fastapi.responses import JSONResponse
 
 from agents.contract import AgentRequest
-from agents.contract.service import make_agent_app
+from agents.contract.service import add_model_routes, make_agent_app, serve
 
-from .agent import GENERATE_EFLINT, VALIDATE_EFLINT, TextToEflintHandler
+from .agent import DELETE_EFLINT, GENERATE_EFLINT, GET_EFLINT, LIST_EFLINT, VALIDATE_EFLINT, TextToEflintHandler
 
 _handler = TextToEflintHandler()
 app = make_agent_app("text_to_eflint agent", lambda: _handler)  # shared contract endpoints
+add_model_routes(app, lambda: _handler, list_=LIST_EFLINT, get=GET_EFLINT, delete=DELETE_EFLINT)
 
 
 def _direct(intent: str, payload: dict) -> JSONResponse:
@@ -42,9 +43,7 @@ def validate(payload: dict) -> JSONResponse:
 
 
 def main() -> None:  # pragma: no cover - manual entrypoint
-    import uvicorn
-
-    uvicorn.run(app, host="0.0.0.0", port=int(os.getenv("TEXT_TO_EFLINT_PORT", "8091")))
+    serve(app, int(os.getenv("TEXT_TO_EFLINT_PORT", "8091")))
 
 
 if __name__ == "__main__":  # pragma: no cover

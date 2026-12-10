@@ -41,6 +41,7 @@
   .grid2 { display:grid; grid-template-columns:1fr 1fr; gap:16px; }
   @media(max-width:1000px){ .grid2{ grid-template-columns:1fr; } }
   pre.source { white-space:pre-wrap; background:#f8fafc; color:var(--text); border:1px solid var(--line); }
+  .badges .notice { flex:1 0 100%; margin-top:0; }
 </style>
 <script src="/demo-ui/demo-ui.js"></script>
 </head>
@@ -328,7 +329,9 @@ async function render(data) {
     badge(v.bpmn_valid, 'BPMN valid') +
     badge(v.connectivity_ok, 'Connected') +
     (v.dmn_valid === null ? '' : badge(v.dmn_valid, 'DMN valid')) +
-    `<span class="badge info">${c.nodes} nodes · ${c.flows} flows</span>`;
+    `<span class="badge info">${c.nodes} nodes · ${c.flows} flows</span>` +
+    ((data.model_warnings || []).length
+      ? DemoUI.notice(`Check this diagram. The LLM's answer had mistakes:\n${data.model_warnings.map(w => '• ' + w).join('\n')}`, 'warning') : '');
 
   if (data.run_id) renderAssistant(data);
   else {  // not stored yet

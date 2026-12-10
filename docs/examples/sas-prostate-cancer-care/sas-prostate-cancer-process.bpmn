@@ -1,0 +1,955 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:di="http://www.omg.org/spec/DD/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:awp="https://agentic-workflow-planner.org/ext" id="definitions_input" targetNamespace="https://agentic-workflow-planner.org/process" exporter="agentic-workflow-planner">
+  <bpmn:collaboration id="Collaboration_input">
+    <bpmn:participant id="Participant_input" name="BPH and Prostate Cancer Care Pathway" processRef="input"/>
+  </bpmn:collaboration>
+  <bpmn:process id="input" name="BPH and Prostate Cancer Care Pathway" isExecutable="false">
+    <bpmn:laneSet id="input_lanes">
+      <bpmn:lane id="Lane_input_Urologist__Specialist_Care_" name="Urologist (Specialist Care)">
+        <bpmn:flowNodeRef>A05</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>D02</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>A06</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>D03</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>A11</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>D05</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>A12</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>A13</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>A14</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>A15</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>A16</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>D06</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>D07</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>A17</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>A18</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>A19</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>D08_eval</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>D08</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>A20</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>D09</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>A21</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>D10_eval</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>D10</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>A22</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>D11</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>A23</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>A24</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>A25</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>A26</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>A27</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>A28</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>A29</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>A30</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>A31</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>A32</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>A33</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>D12</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>A34</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>A35</bpmn:flowNodeRef>
+      </bpmn:lane>
+      <bpmn:lane id="Lane_input_Unassigned" name="Unassigned">
+        <bpmn:flowNodeRef>START</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>GW01</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>END_BPH_DISCHARGE</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>GW02</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>END_PCa</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>END_NO_REFERRAL</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>END_BPH_ANNUAL</bpmn:flowNodeRef>
+      </bpmn:lane>
+      <bpmn:lane id="Lane_input_Family_Physician__Primary_Care_" name="Family Physician (Primary Care)">
+        <bpmn:flowNodeRef>A01</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>A02</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>A03</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>D01</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>A04</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>A07</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>A08</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>D04_eval</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>D04</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>A09</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>A10</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>A36</bpmn:flowNodeRef>
+      </bpmn:lane>
+    </bpmn:laneSet>
+    <bpmn:startEvent id="START" name="Patient presents with suspected BPH / PCa symptoms"/>
+    <bpmn:task id="A01" name="Primary Care: Take medical history and perform physical examination"/>
+    <bpmn:task id="A02" name="Primary Care: Perform urinalysis/urine sediment and PSA test"/>
+    <bpmn:task id="A03" name="Primary Care: Perform uroflowmetry"/>
+    <bpmn:exclusiveGateway id="D01" name="Inclusion criteria met for referral to Specialist Care?"/>
+    <bpmn:task id="A04" name="Refer patient to Specialist (Urological) Care"/>
+    <bpmn:task id="A05" name="Specialist Care: Perform basic urological assessment"/>
+    <bpmn:exclusiveGateway id="D02" name="First urological assessment: What is the diagnosis?"/>
+    <bpmn:task id="A06" name="Prescribe medical treatment for BPH"/>
+    <bpmn:exclusiveGateway id="D03" name="Which medical treatment for BPH?"/>
+    <bpmn:task id="A07" name="BPH: Follow-up at 1 month (alpha-blockers)"/>
+    <bpmn:task id="A08" name="BPH: Follow-up at 3 months (finasteride)"/>
+    <bpmn:businessRuleTask id="D04_eval" name="Evaluate BPH medical treatment effective?">
+      <bpmn:extensionElements>
+        <awp:decisionRef decisionId="dec_D04"/>
+      </bpmn:extensionElements>
+    </bpmn:businessRuleTask>
+    <bpmn:exclusiveGateway id="D04" name="BPH medical treatment effective?"/>
+    <bpmn:task id="A09" name="Discontinue BPH treatment and refer back to urologist"/>
+    <bpmn:task id="A10" name="Continue BPH treatment with annual follow-up"/>
+    <bpmn:task id="A11" name="BPH requiring surgery: Perform transrectal ultrasound"/>
+    <bpmn:exclusiveGateway id="D05" name="BPH surgical treatment selection based on prostate size"/>
+    <bpmn:task id="A12" name="BPH: TURP or related transurethral procedure (prostate &lt;30g)"/>
+    <bpmn:task id="A13" name="BPH: Transurethral resection (prostate 30–60g)"/>
+    <bpmn:task id="A14" name="BPH: Adenomectomy / open surgery (prostate &gt;60g)"/>
+    <bpmn:task id="A15" name="Provide antibiotic and anticoagulation prophylaxis for BPH surgery"/>
+    <bpmn:exclusiveGateway id="GW01" name="BPH surgical procedures join"/>
+    <bpmn:task id="A16" name="Urological review after BPH surgery (≤3 months post-discharge)"/>
+    <bpmn:exclusiveGateway id="D06" name="Recovery satisfactory after BPH surgery?"/>
+    <bpmn:endEvent id="END_BPH_DISCHARGE" name="Patient definitively discharged from BPH care process"/>
+    <bpmn:inclusiveGateway id="D07" name="No diagnosis at first urological assessment: additional investigations needed?"/>
+    <bpmn:task id="A17" name="Perform comprehensive urological ultrasound"/>
+    <bpmn:task id="A18" name="Perform pressure-flow study"/>
+    <bpmn:task id="A19" name="Perform blood tests (complete blood count, biochemistry, renal and hepatic function)"/>
+    <bpmn:businessRuleTask id="D08_eval" name="Evaluate Ultrasound-guided transrectal prostate biopsy indicated?">
+      <bpmn:extensionElements>
+        <awp:decisionRef decisionId="dec_D08"/>
+      </bpmn:extensionElements>
+    </bpmn:businessRuleTask>
+    <bpmn:exclusiveGateway id="D08" name="Ultrasound-guided transrectal prostate biopsy indicated?"/>
+    <bpmn:task id="A20" name="Perform ultrasound-guided transrectal prostate biopsy"/>
+    <bpmn:exclusiveGateway id="D09" name="Biopsy result: Prostate cancer confirmed?"/>
+    <bpmn:task id="A21" name="PCa: Request staging investigations (chest X-ray and bone scan)"/>
+    <bpmn:businessRuleTask id="D10_eval" name="Evaluate Bone scan indicated?">
+      <bpmn:extensionElements>
+        <awp:decisionRef decisionId="dec_D10"/>
+      </bpmn:extensionElements>
+    </bpmn:businessRuleTask>
+    <bpmn:inclusiveGateway id="D10" name="Bone scan indicated?"/>
+    <bpmn:task id="A22" name="PCa: Tumour staging and treatment selection"/>
+    <bpmn:exclusiveGateway id="D11" name="PCa tumour stage and treatment selection"/>
+    <bpmn:task id="A23" name="PCa T1–T2 N0 M0: Radical prostatectomy"/>
+    <bpmn:task id="A24" name="PCa T1–T2 N0 M0: Radiotherapy"/>
+    <bpmn:task id="A25" name="PCa T1–T2 N0 M0: Brachytherapy"/>
+    <bpmn:task id="A26" name="PCa T1–T2 N0 M0: Surveillance (selected patients, life expectancy &lt;10 years)"/>
+    <bpmn:task id="A27" name="PCa T3 N0 M0: Radiotherapy with neoadjuvant/adjuvant hormonal therapy"/>
+    <bpmn:task id="A28" name="PCa T3 N0 M0: Hormonal treatment (orchiectomy or LHRH agonist)"/>
+    <bpmn:task id="A29" name="PCa T3 N0 M0: Radical prostatectomy (selected patients)"/>
+    <bpmn:task id="A30" name="PCa T3 N0 M0 with LUTS: Radiotherapy, hormonal treatment, or palliative TURP"/>
+    <bpmn:task id="A31" name="PCa T4 N0 M0 / any T N+M+: Hormonal treatment (orchiectomy or LHRH agonist)"/>
+    <bpmn:task id="A32" name="PCa T4 N0 M0: Radiotherapy with neoadjuvant/adjuvant hormonal therapy (selected patients)"/>
+    <bpmn:task id="A33" name="PCa T4 N0 M0 / any T N+M+ with LUTS: Palliative radiotherapy or palliative TURP"/>
+    <bpmn:exclusiveGateway id="GW02" name="PCa treatment routes join"/>
+    <bpmn:exclusiveGateway id="D12" name="PCa follow-up pathway based on treatment received"/>
+    <bpmn:task id="A34" name="PCa: Urological follow-up after surgery (≤1 month, including PSA)"/>
+    <bpmn:task id="A35" name="PCa: Urological follow-up after radiotherapy (≤3 months, including PSA, clinical status, adverse effects)"/>
+    <bpmn:task id="A36" name="PCa: 6-monthly follow-up during hormonal blockade (family physician monitors complications)"/>
+    <bpmn:endEvent id="END_PCa" name="Prostate cancer care process continues / patient discharged"/>
+    <bpmn:endEvent id="END_NO_REFERRAL" name="Patient managed in Primary Care (referral criteria not met)"/>
+    <bpmn:endEvent id="END_BPH_ANNUAL" name="BPH: Ongoing annual follow-up in Primary Care"/>
+    <bpmn:sequenceFlow id="R01" sourceRef="START" targetRef="A01"/>
+    <bpmn:sequenceFlow id="R02" sourceRef="A01" targetRef="A02"/>
+    <bpmn:sequenceFlow id="R03" sourceRef="A02" targetRef="A03"/>
+    <bpmn:sequenceFlow id="R04" sourceRef="A03" targetRef="D01"/>
+    <bpmn:sequenceFlow id="R05" sourceRef="D01" targetRef="A04">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">Inclusion criteria for referral to Specialist Care are met</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="R06" sourceRef="D01" targetRef="END_NO_REFERRAL">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">Inclusion criteria for referral to Specialist Care are NOT met</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="R07" sourceRef="A04" targetRef="A05"/>
+    <bpmn:sequenceFlow id="R08" sourceRef="A05" targetRef="D02"/>
+    <bpmn:sequenceFlow id="R09" sourceRef="D02" targetRef="A06">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">BPH confirmed, medical treatment appropriate</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="R10" sourceRef="D02" targetRef="A11">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">BPH confirmed, surgery required</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="R11" sourceRef="D02" targetRef="D08_eval">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">Prostate cancer suspected or abnormal DRE/PSA findings</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="R12" sourceRef="D02" targetRef="D07">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">No diagnosis reached at first urological assessment</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="R13" sourceRef="A06" targetRef="D03"/>
+    <bpmn:sequenceFlow id="R14" sourceRef="D03" targetRef="A07">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">Alpha-blocker prescribed</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="R15" sourceRef="D03" targetRef="A08">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">Finasteride prescribed</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="R15b" sourceRef="D03" targetRef="A07">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">Combined treatment prescribed (alpha-blocker component follow-up at 1 month)</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="R16" sourceRef="A07" targetRef="D04_eval"/>
+    <bpmn:sequenceFlow id="R17" sourceRef="A08" targetRef="D04_eval"/>
+    <bpmn:sequenceFlow id="R18" sourceRef="D04" targetRef="A09">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">Treatment ineffective: IPSS improvement &lt; 25%</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="R19" sourceRef="D04" targetRef="A10">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">Treatment effective: IPSS improvement &gt;= 25%</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="R20" sourceRef="A09" targetRef="A05"/>
+    <bpmn:sequenceFlow id="R21" sourceRef="A10" targetRef="END_BPH_ANNUAL"/>
+    <bpmn:sequenceFlow id="R22" sourceRef="A11" targetRef="D05"/>
+    <bpmn:sequenceFlow id="R23" sourceRef="D05" targetRef="A12">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">Prostate size &lt; 30g</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="R24" sourceRef="D05" targetRef="A13">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">Prostate size 30–60g</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="R25" sourceRef="D05" targetRef="A14">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">Prostate size &gt; 60g</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="R26" sourceRef="A15" targetRef="A12"/>
+    <bpmn:sequenceFlow id="R26b" sourceRef="A15" targetRef="A13"/>
+    <bpmn:sequenceFlow id="R26c" sourceRef="A15" targetRef="A14"/>
+    <bpmn:sequenceFlow id="R27" sourceRef="D05" targetRef="A15"/>
+    <bpmn:sequenceFlow id="R28" sourceRef="A12" targetRef="GW01"/>
+    <bpmn:sequenceFlow id="R29" sourceRef="A13" targetRef="GW01"/>
+    <bpmn:sequenceFlow id="R30" sourceRef="A14" targetRef="GW01"/>
+    <bpmn:sequenceFlow id="R31" sourceRef="GW01" targetRef="A16"/>
+    <bpmn:sequenceFlow id="R32" sourceRef="A16" targetRef="D06"/>
+    <bpmn:sequenceFlow id="R33" sourceRef="D06" targetRef="END_BPH_DISCHARGE">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">Recovery is satisfactory after BPH surgery</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="R34" sourceRef="D06" targetRef="A05">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">Recovery is not satisfactory / complications present after BPH surgery</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="R35" sourceRef="D07" targetRef="A17">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">Associated symptoms/signs present (pain, haematuria, recurrent infections, elevated creatinine)</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="R36" sourceRef="D07" targetRef="A18">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">Clinical/uroflowmetry discordance present</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="R37" sourceRef="D07" targetRef="A19">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">Blood tests clinically appropriate</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="R38" sourceRef="A17" targetRef="D08_eval"/>
+    <bpmn:sequenceFlow id="R39" sourceRef="A18" targetRef="D08_eval"/>
+    <bpmn:sequenceFlow id="R40" sourceRef="A19" targetRef="D08_eval"/>
+    <bpmn:sequenceFlow id="R41" sourceRef="D08" targetRef="A20">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">Biopsy indicated: abnormal DRE, or total PSA &gt; 10, or total PSA 3–10 with free PSA &lt; 20%</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="R42" sourceRef="D08" targetRef="A05">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">Biopsy NOT indicated: DRE normal, PSA &lt; 3, or PSA 3–10 with free PSA &gt;= 20%</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="R43" sourceRef="A20" targetRef="D09"/>
+    <bpmn:sequenceFlow id="R44" sourceRef="D09" targetRef="A21">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">Biopsy positive: prostate cancer confirmed</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="R45" sourceRef="D09" targetRef="A05">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">Biopsy negative: prostate cancer not confirmed</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="R46" sourceRef="A21" targetRef="D10_eval"/>
+    <bpmn:sequenceFlow id="R47" sourceRef="D10" targetRef="A22"/>
+    <bpmn:sequenceFlow id="R48" sourceRef="A22" targetRef="D11"/>
+    <bpmn:sequenceFlow id="R49" sourceRef="D11" targetRef="A23">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">T1–T2 N0 M0: radical prostatectomy selected</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="R50" sourceRef="D11" targetRef="A24">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">T1–T2 N0 M0: radiotherapy selected</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="R51" sourceRef="D11" targetRef="A25">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">T1–T2 N0 M0: brachytherapy selected</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="R52" sourceRef="D11" targetRef="A26">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">T1–T2 N0 M0: surveillance selected (life expectancy &lt; 10 years)</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="R53" sourceRef="D11" targetRef="A27">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">T3 N0 M0: radiotherapy with neoadjuvant/adjuvant hormonal therapy selected</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="R54" sourceRef="D11" targetRef="A28">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">T3 N0 M0: hormonal treatment selected (orchiectomy or LHRH agonist)</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="R55" sourceRef="D11" targetRef="A29">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">T3 N0 M0: radical prostatectomy selected (selected patients)</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="R56" sourceRef="D11" targetRef="A30">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">T3 N0 M0 with LUTS: radiotherapy, hormonal treatment, or palliative TURP</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="R57" sourceRef="D11" targetRef="A31">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">T4 N0 M0 or any T N+/M+: hormonal treatment selected</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="R58" sourceRef="D11" targetRef="A32">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">T4 N0 M0: radiotherapy with neoadjuvant/adjuvant hormonal therapy (selected patients)</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="R59" sourceRef="D11" targetRef="A33">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">T4 N0 M0 or any T N+/M+ with LUTS: palliative radiotherapy or palliative TURP</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="R60" sourceRef="A23" targetRef="GW02"/>
+    <bpmn:sequenceFlow id="R61" sourceRef="A24" targetRef="GW02"/>
+    <bpmn:sequenceFlow id="R62" sourceRef="A25" targetRef="GW02"/>
+    <bpmn:sequenceFlow id="R63" sourceRef="A26" targetRef="GW02"/>
+    <bpmn:sequenceFlow id="R64" sourceRef="A27" targetRef="GW02"/>
+    <bpmn:sequenceFlow id="R65" sourceRef="A28" targetRef="GW02"/>
+    <bpmn:sequenceFlow id="R66" sourceRef="A29" targetRef="GW02"/>
+    <bpmn:sequenceFlow id="R67" sourceRef="A30" targetRef="GW02"/>
+    <bpmn:sequenceFlow id="R68" sourceRef="A31" targetRef="GW02"/>
+    <bpmn:sequenceFlow id="R69" sourceRef="A32" targetRef="GW02"/>
+    <bpmn:sequenceFlow id="R70" sourceRef="A33" targetRef="GW02"/>
+    <bpmn:sequenceFlow id="R71" sourceRef="GW02" targetRef="D12"/>
+    <bpmn:sequenceFlow id="R72" sourceRef="D12" targetRef="A34">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">Patient received prostate cancer surgery</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="R73" sourceRef="D12" targetRef="A35">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">Patient received radiotherapy for prostate cancer</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="R74" sourceRef="D12" targetRef="A36">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">Patient is on hormonal blockade for prostate cancer</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="R75" sourceRef="A34" targetRef="END_PCa"/>
+    <bpmn:sequenceFlow id="R76" sourceRef="A35" targetRef="END_PCa"/>
+    <bpmn:sequenceFlow id="R77" sourceRef="A36" targetRef="END_PCa"/>
+    <bpmn:sequenceFlow id="D04_eval_flow" sourceRef="D04_eval" targetRef="D04"/>
+    <bpmn:sequenceFlow id="D08_eval_flow" sourceRef="D08_eval" targetRef="D08"/>
+    <bpmn:sequenceFlow id="D10_eval_flow" sourceRef="D10_eval" targetRef="D10"/>
+  </bpmn:process>
+  <bpmndi:BPMNDiagram id="input_di">
+    <bpmndi:BPMNPlane id="input_plane" bpmnElement="Collaboration_input">
+      <bpmndi:BPMNShape id="di_Participant_input" bpmnElement="Participant_input" isHorizontal="true">
+        <dc:Bounds x="160" y="80" width="3770" height="1740"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="di_Lane_input_Urologist__Specialist_Care_" bpmnElement="Lane_input_Urologist__Specialist_Care_" isHorizontal="true">
+        <dc:Bounds x="190" y="80" width="3740" height="1340"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="di_Lane_input_Unassigned" bpmnElement="Lane_input_Unassigned" isHorizontal="true">
+        <dc:Bounds x="190" y="1420" width="3740" height="140"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="di_Lane_input_Family_Physician__Primary_Care_" bpmnElement="Lane_input_Family_Physician__Primary_Care_" isHorizontal="true">
+        <dc:Bounds x="190" y="1560" width="3740" height="260"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="di_START" bpmnElement="START">
+        <dc:Bounds x="272" y="1472" width="36" height="36"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="di_A01" bpmnElement="A01">
+        <dc:Bounds x="390" y="1590" width="100" height="80"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="di_A02" bpmnElement="A02">
+        <dc:Bounds x="550" y="1590" width="100" height="80"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="di_A03" bpmnElement="A03">
+        <dc:Bounds x="710" y="1590" width="100" height="80"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="di_D01" bpmnElement="D01">
+        <dc:Bounds x="885" y="1605" width="50" height="50"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="di_A04" bpmnElement="A04">
+        <dc:Bounds x="1010" y="1590" width="100" height="80"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="di_A05" bpmnElement="A05">
+        <dc:Bounds x="1170" y="110" width="100" height="80"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="di_D02" bpmnElement="D02">
+        <dc:Bounds x="1345" y="125" width="50" height="50"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="di_A06" bpmnElement="A06">
+        <dc:Bounds x="1470" y="110" width="100" height="80"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="di_D03" bpmnElement="D03">
+        <dc:Bounds x="1655" y="125" width="50" height="50"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="di_A07" bpmnElement="A07">
+        <dc:Bounds x="1790" y="1590" width="100" height="80"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="di_A08" bpmnElement="A08">
+        <dc:Bounds x="1790" y="1710" width="100" height="80"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="di_D04_eval" bpmnElement="D04_eval">
+        <dc:Bounds x="1950" y="1590" width="100" height="80"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="di_D04" bpmnElement="D04">
+        <dc:Bounds x="2135" y="1605" width="50" height="50"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="di_A09" bpmnElement="A09">
+        <dc:Bounds x="2270" y="1590" width="100" height="80"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="di_A10" bpmnElement="A10">
+        <dc:Bounds x="2270" y="1710" width="100" height="80"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="di_A11" bpmnElement="A11">
+        <dc:Bounds x="1470" y="230" width="100" height="80"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="di_D05" bpmnElement="D05">
+        <dc:Bounds x="1655" y="245" width="50" height="50"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="di_A12" bpmnElement="A12">
+        <dc:Bounds x="1950" y="230" width="100" height="80"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="di_A13" bpmnElement="A13">
+        <dc:Bounds x="1950" y="110" width="100" height="80"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="di_A14" bpmnElement="A14">
+        <dc:Bounds x="1950" y="350" width="100" height="80"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="di_A15" bpmnElement="A15">
+        <dc:Bounds x="1790" y="230" width="100" height="80"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="di_GW01" bpmnElement="GW01">
+        <dc:Bounds x="2135" y="1465" width="50" height="50"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="di_A16" bpmnElement="A16">
+        <dc:Bounds x="2270" y="110" width="100" height="80"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="di_D06" bpmnElement="D06">
+        <dc:Bounds x="2455" y="125" width="50" height="50"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="di_END_BPH_DISCHARGE" bpmnElement="END_BPH_DISCHARGE">
+        <dc:Bounds x="2622" y="1472" width="36" height="36"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="di_D07" bpmnElement="D07">
+        <dc:Bounds x="1495" y="365" width="50" height="50"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="di_A17" bpmnElement="A17">
+        <dc:Bounds x="1630" y="350" width="100" height="80"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="di_A18" bpmnElement="A18">
+        <dc:Bounds x="1630" y="470" width="100" height="80"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="di_A19" bpmnElement="A19">
+        <dc:Bounds x="1630" y="590" width="100" height="80"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="di_D08_eval" bpmnElement="D08_eval">
+        <dc:Bounds x="1790" y="110" width="100" height="80"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="di_D08" bpmnElement="D08">
+        <dc:Bounds x="1975" y="485" width="50" height="50"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="di_A20" bpmnElement="A20">
+        <dc:Bounds x="2110" y="470" width="100" height="80"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="di_D09" bpmnElement="D09">
+        <dc:Bounds x="2295" y="485" width="50" height="50"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="di_A21" bpmnElement="A21">
+        <dc:Bounds x="2430" y="470" width="100" height="80"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="di_D10_eval" bpmnElement="D10_eval">
+        <dc:Bounds x="2590" y="470" width="100" height="80"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="di_D10" bpmnElement="D10">
+        <dc:Bounds x="2765" y="485" width="50" height="50"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="di_A22" bpmnElement="A22">
+        <dc:Bounds x="2890" y="470" width="100" height="80"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="di_D11" bpmnElement="D11">
+        <dc:Bounds x="3065" y="485" width="50" height="50"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="di_A23" bpmnElement="A23">
+        <dc:Bounds x="3190" y="470" width="100" height="80"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="di_A24" bpmnElement="A24">
+        <dc:Bounds x="3190" y="350" width="100" height="80"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="di_A25" bpmnElement="A25">
+        <dc:Bounds x="3190" y="590" width="100" height="80"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="di_A26" bpmnElement="A26">
+        <dc:Bounds x="3190" y="230" width="100" height="80"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="di_A27" bpmnElement="A27">
+        <dc:Bounds x="3190" y="710" width="100" height="80"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="di_A28" bpmnElement="A28">
+        <dc:Bounds x="3190" y="110" width="100" height="80"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="di_A29" bpmnElement="A29">
+        <dc:Bounds x="3190" y="830" width="100" height="80"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="di_A30" bpmnElement="A30">
+        <dc:Bounds x="3190" y="950" width="100" height="80"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="di_A31" bpmnElement="A31">
+        <dc:Bounds x="3190" y="1070" width="100" height="80"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="di_A32" bpmnElement="A32">
+        <dc:Bounds x="3190" y="1190" width="100" height="80"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="di_A33" bpmnElement="A33">
+        <dc:Bounds x="3190" y="1310" width="100" height="80"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="di_GW02" bpmnElement="GW02">
+        <dc:Bounds x="3365" y="1465" width="50" height="50"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="di_D12" bpmnElement="D12">
+        <dc:Bounds x="3505" y="125" width="50" height="50"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="di_A34" bpmnElement="A34">
+        <dc:Bounds x="3630" y="110" width="100" height="80"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="di_A35" bpmnElement="A35">
+        <dc:Bounds x="3630" y="230" width="100" height="80"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="di_A36" bpmnElement="A36">
+        <dc:Bounds x="3630" y="1590" width="100" height="80"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="di_END_PCa" bpmnElement="END_PCa">
+        <dc:Bounds x="3812" y="1472" width="36" height="36"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="di_END_NO_REFERRAL" bpmnElement="END_NO_REFERRAL">
+        <dc:Bounds x="1042" y="1472" width="36" height="36"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="di_END_BPH_ANNUAL" bpmnElement="END_BPH_ANNUAL">
+        <dc:Bounds x="2462" y="1472" width="36" height="36"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="di_R01" bpmnElement="R01">
+        <di:waypoint x="308" y="1490"/>
+        <di:waypoint x="360" y="1490"/>
+        <di:waypoint x="360" y="1630"/>
+        <di:waypoint x="390" y="1630"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="di_R02" bpmnElement="R02">
+        <di:waypoint x="490" y="1630"/>
+        <di:waypoint x="550" y="1630"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="di_R03" bpmnElement="R03">
+        <di:waypoint x="650" y="1630"/>
+        <di:waypoint x="710" y="1630"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="di_R04" bpmnElement="R04">
+        <di:waypoint x="810" y="1630"/>
+        <di:waypoint x="885" y="1630"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="di_R05" bpmnElement="R05">
+        <di:waypoint x="935" y="1630"/>
+        <di:waypoint x="1010" y="1630"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="di_R06" bpmnElement="R06">
+        <di:waypoint x="935" y="1630"/>
+        <di:waypoint x="980" y="1630"/>
+        <di:waypoint x="980" y="1490"/>
+        <di:waypoint x="1042" y="1490"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="di_R07" bpmnElement="R07">
+        <di:waypoint x="1110" y="1630"/>
+        <di:waypoint x="1140" y="1630"/>
+        <di:waypoint x="1140" y="150"/>
+        <di:waypoint x="1170" y="150"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="di_R08" bpmnElement="R08">
+        <di:waypoint x="1270" y="150"/>
+        <di:waypoint x="1345" y="150"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="di_R09" bpmnElement="R09">
+        <di:waypoint x="1395" y="150"/>
+        <di:waypoint x="1470" y="150"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="di_R10" bpmnElement="R10">
+        <di:waypoint x="1395" y="150"/>
+        <di:waypoint x="1440" y="150"/>
+        <di:waypoint x="1440" y="270"/>
+        <di:waypoint x="1470" y="270"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="di_R11" bpmnElement="R11">
+        <di:waypoint x="1395" y="150"/>
+        <di:waypoint x="1440" y="150"/>
+        <di:waypoint x="1440" y="98"/>
+        <di:waypoint x="1760" y="98"/>
+        <di:waypoint x="1760" y="150"/>
+        <di:waypoint x="1790" y="150"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="di_R12" bpmnElement="R12">
+        <di:waypoint x="1395" y="150"/>
+        <di:waypoint x="1440" y="150"/>
+        <di:waypoint x="1440" y="390"/>
+        <di:waypoint x="1495" y="390"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="di_R13" bpmnElement="R13">
+        <di:waypoint x="1570" y="150"/>
+        <di:waypoint x="1655" y="150"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="di_R14" bpmnElement="R14">
+        <di:waypoint x="1705" y="150"/>
+        <di:waypoint x="1760" y="150"/>
+        <di:waypoint x="1760" y="1630"/>
+        <di:waypoint x="1790" y="1630"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="di_R15" bpmnElement="R15">
+        <di:waypoint x="1705" y="150"/>
+        <di:waypoint x="1760" y="150"/>
+        <di:waypoint x="1760" y="1750"/>
+        <di:waypoint x="1790" y="1750"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="di_R15b" bpmnElement="R15b">
+        <di:waypoint x="1705" y="150"/>
+        <di:waypoint x="1760" y="150"/>
+        <di:waypoint x="1760" y="1630"/>
+        <di:waypoint x="1790" y="1630"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="di_R16" bpmnElement="R16">
+        <di:waypoint x="1890" y="1630"/>
+        <di:waypoint x="1950" y="1630"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="di_R17" bpmnElement="R17">
+        <di:waypoint x="1890" y="1750"/>
+        <di:waypoint x="1920" y="1750"/>
+        <di:waypoint x="1920" y="1630"/>
+        <di:waypoint x="1950" y="1630"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="di_R18" bpmnElement="R18">
+        <di:waypoint x="2185" y="1630"/>
+        <di:waypoint x="2270" y="1630"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="di_R19" bpmnElement="R19">
+        <di:waypoint x="2185" y="1630"/>
+        <di:waypoint x="2240" y="1630"/>
+        <di:waypoint x="2240" y="1750"/>
+        <di:waypoint x="2270" y="1750"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="di_R20" bpmnElement="R20">
+        <di:waypoint x="2370" y="1630"/>
+        <di:waypoint x="2382" y="1630"/>
+        <di:waypoint x="2382" y="202"/>
+        <di:waypoint x="1158" y="202"/>
+        <di:waypoint x="1158" y="150"/>
+        <di:waypoint x="1170" y="150"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="di_R21" bpmnElement="R21">
+        <di:waypoint x="2370" y="1750"/>
+        <di:waypoint x="2400" y="1750"/>
+        <di:waypoint x="2400" y="1490"/>
+        <di:waypoint x="2462" y="1490"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="di_R22" bpmnElement="R22">
+        <di:waypoint x="1570" y="270"/>
+        <di:waypoint x="1655" y="270"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="di_R23" bpmnElement="R23">
+        <di:waypoint x="1705" y="270"/>
+        <di:waypoint x="1748" y="270"/>
+        <di:waypoint x="1748" y="218"/>
+        <di:waypoint x="1932" y="218"/>
+        <di:waypoint x="1932" y="270"/>
+        <di:waypoint x="1950" y="270"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="di_R24" bpmnElement="R24">
+        <di:waypoint x="1705" y="270"/>
+        <di:waypoint x="1748" y="270"/>
+        <di:waypoint x="1748" y="210"/>
+        <di:waypoint x="1920" y="210"/>
+        <di:waypoint x="1920" y="150"/>
+        <di:waypoint x="1950" y="150"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="di_R25" bpmnElement="R25">
+        <di:waypoint x="1705" y="270"/>
+        <di:waypoint x="1778" y="270"/>
+        <di:waypoint x="1778" y="390"/>
+        <di:waypoint x="1950" y="390"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="di_R26" bpmnElement="R26">
+        <di:waypoint x="1890" y="270"/>
+        <di:waypoint x="1950" y="270"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="di_R26b" bpmnElement="R26b">
+        <di:waypoint x="1890" y="270"/>
+        <di:waypoint x="1920" y="270"/>
+        <di:waypoint x="1920" y="150"/>
+        <di:waypoint x="1950" y="150"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="di_R26c" bpmnElement="R26c">
+        <di:waypoint x="1890" y="270"/>
+        <di:waypoint x="1920" y="270"/>
+        <di:waypoint x="1920" y="390"/>
+        <di:waypoint x="1950" y="390"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="di_R27" bpmnElement="R27">
+        <di:waypoint x="1705" y="270"/>
+        <di:waypoint x="1790" y="270"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="di_R28" bpmnElement="R28">
+        <di:waypoint x="2050" y="270"/>
+        <di:waypoint x="2080" y="270"/>
+        <di:waypoint x="2080" y="1490"/>
+        <di:waypoint x="2135" y="1490"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="di_R29" bpmnElement="R29">
+        <di:waypoint x="2050" y="150"/>
+        <di:waypoint x="2080" y="150"/>
+        <di:waypoint x="2080" y="1490"/>
+        <di:waypoint x="2135" y="1490"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="di_R30" bpmnElement="R30">
+        <di:waypoint x="2050" y="390"/>
+        <di:waypoint x="2080" y="390"/>
+        <di:waypoint x="2080" y="1490"/>
+        <di:waypoint x="2135" y="1490"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="di_R31" bpmnElement="R31">
+        <di:waypoint x="2185" y="1490"/>
+        <di:waypoint x="2240" y="1490"/>
+        <di:waypoint x="2240" y="150"/>
+        <di:waypoint x="2270" y="150"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="di_R32" bpmnElement="R32">
+        <di:waypoint x="2370" y="150"/>
+        <di:waypoint x="2455" y="150"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="di_R33" bpmnElement="R33">
+        <di:waypoint x="2505" y="150"/>
+        <di:waypoint x="2560" y="150"/>
+        <di:waypoint x="2560" y="1490"/>
+        <di:waypoint x="2622" y="1490"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="di_R34" bpmnElement="R34">
+        <di:waypoint x="2505" y="150"/>
+        <di:waypoint x="2542" y="150"/>
+        <di:waypoint x="2542" y="202"/>
+        <di:waypoint x="1158" y="202"/>
+        <di:waypoint x="1158" y="150"/>
+        <di:waypoint x="1170" y="150"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="di_R35" bpmnElement="R35">
+        <di:waypoint x="1545" y="390"/>
+        <di:waypoint x="1630" y="390"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="di_R36" bpmnElement="R36">
+        <di:waypoint x="1545" y="390"/>
+        <di:waypoint x="1600" y="390"/>
+        <di:waypoint x="1600" y="510"/>
+        <di:waypoint x="1630" y="510"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="di_R37" bpmnElement="R37">
+        <di:waypoint x="1545" y="390"/>
+        <di:waypoint x="1600" y="390"/>
+        <di:waypoint x="1600" y="630"/>
+        <di:waypoint x="1630" y="630"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="di_R38" bpmnElement="R38">
+        <di:waypoint x="1730" y="390"/>
+        <di:waypoint x="1772" y="390"/>
+        <di:waypoint x="1772" y="150"/>
+        <di:waypoint x="1790" y="150"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="di_R39" bpmnElement="R39">
+        <di:waypoint x="1730" y="510"/>
+        <di:waypoint x="1772" y="510"/>
+        <di:waypoint x="1772" y="150"/>
+        <di:waypoint x="1790" y="150"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="di_R40" bpmnElement="R40">
+        <di:waypoint x="1730" y="630"/>
+        <di:waypoint x="1772" y="630"/>
+        <di:waypoint x="1772" y="150"/>
+        <di:waypoint x="1790" y="150"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="di_R41" bpmnElement="R41">
+        <di:waypoint x="2025" y="510"/>
+        <di:waypoint x="2110" y="510"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="di_R42" bpmnElement="R42">
+        <di:waypoint x="2025" y="510"/>
+        <di:waypoint x="2062" y="510"/>
+        <di:waypoint x="2062" y="202"/>
+        <di:waypoint x="1158" y="202"/>
+        <di:waypoint x="1158" y="150"/>
+        <di:waypoint x="1170" y="150"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="di_R43" bpmnElement="R43">
+        <di:waypoint x="2210" y="510"/>
+        <di:waypoint x="2295" y="510"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="di_R44" bpmnElement="R44">
+        <di:waypoint x="2345" y="510"/>
+        <di:waypoint x="2430" y="510"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="di_R45" bpmnElement="R45">
+        <di:waypoint x="2345" y="510"/>
+        <di:waypoint x="2382" y="510"/>
+        <di:waypoint x="2382" y="202"/>
+        <di:waypoint x="1158" y="202"/>
+        <di:waypoint x="1158" y="150"/>
+        <di:waypoint x="1170" y="150"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="di_R46" bpmnElement="R46">
+        <di:waypoint x="2530" y="510"/>
+        <di:waypoint x="2590" y="510"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="di_R47" bpmnElement="R47">
+        <di:waypoint x="2815" y="510"/>
+        <di:waypoint x="2890" y="510"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="di_R48" bpmnElement="R48">
+        <di:waypoint x="2990" y="510"/>
+        <di:waypoint x="3065" y="510"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="di_R49" bpmnElement="R49">
+        <di:waypoint x="3115" y="510"/>
+        <di:waypoint x="3190" y="510"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="di_R50" bpmnElement="R50">
+        <di:waypoint x="3115" y="510"/>
+        <di:waypoint x="3160" y="510"/>
+        <di:waypoint x="3160" y="390"/>
+        <di:waypoint x="3190" y="390"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="di_R51" bpmnElement="R51">
+        <di:waypoint x="3115" y="510"/>
+        <di:waypoint x="3160" y="510"/>
+        <di:waypoint x="3160" y="630"/>
+        <di:waypoint x="3190" y="630"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="di_R52" bpmnElement="R52">
+        <di:waypoint x="3115" y="510"/>
+        <di:waypoint x="3160" y="510"/>
+        <di:waypoint x="3160" y="270"/>
+        <di:waypoint x="3190" y="270"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="di_R53" bpmnElement="R53">
+        <di:waypoint x="3115" y="510"/>
+        <di:waypoint x="3160" y="510"/>
+        <di:waypoint x="3160" y="750"/>
+        <di:waypoint x="3190" y="750"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="di_R54" bpmnElement="R54">
+        <di:waypoint x="3115" y="510"/>
+        <di:waypoint x="3160" y="510"/>
+        <di:waypoint x="3160" y="150"/>
+        <di:waypoint x="3190" y="150"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="di_R55" bpmnElement="R55">
+        <di:waypoint x="3115" y="510"/>
+        <di:waypoint x="3160" y="510"/>
+        <di:waypoint x="3160" y="870"/>
+        <di:waypoint x="3190" y="870"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="di_R56" bpmnElement="R56">
+        <di:waypoint x="3115" y="510"/>
+        <di:waypoint x="3160" y="510"/>
+        <di:waypoint x="3160" y="990"/>
+        <di:waypoint x="3190" y="990"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="di_R57" bpmnElement="R57">
+        <di:waypoint x="3115" y="510"/>
+        <di:waypoint x="3160" y="510"/>
+        <di:waypoint x="3160" y="1110"/>
+        <di:waypoint x="3190" y="1110"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="di_R58" bpmnElement="R58">
+        <di:waypoint x="3115" y="510"/>
+        <di:waypoint x="3160" y="510"/>
+        <di:waypoint x="3160" y="1230"/>
+        <di:waypoint x="3190" y="1230"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="di_R59" bpmnElement="R59">
+        <di:waypoint x="3115" y="510"/>
+        <di:waypoint x="3160" y="510"/>
+        <di:waypoint x="3160" y="1350"/>
+        <di:waypoint x="3190" y="1350"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="di_R60" bpmnElement="R60">
+        <di:waypoint x="3290" y="510"/>
+        <di:waypoint x="3320" y="510"/>
+        <di:waypoint x="3320" y="1490"/>
+        <di:waypoint x="3365" y="1490"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="di_R61" bpmnElement="R61">
+        <di:waypoint x="3290" y="390"/>
+        <di:waypoint x="3320" y="390"/>
+        <di:waypoint x="3320" y="1490"/>
+        <di:waypoint x="3365" y="1490"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="di_R62" bpmnElement="R62">
+        <di:waypoint x="3290" y="630"/>
+        <di:waypoint x="3320" y="630"/>
+        <di:waypoint x="3320" y="1490"/>
+        <di:waypoint x="3365" y="1490"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="di_R63" bpmnElement="R63">
+        <di:waypoint x="3290" y="270"/>
+        <di:waypoint x="3320" y="270"/>
+        <di:waypoint x="3320" y="1490"/>
+        <di:waypoint x="3365" y="1490"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="di_R64" bpmnElement="R64">
+        <di:waypoint x="3290" y="750"/>
+        <di:waypoint x="3320" y="750"/>
+        <di:waypoint x="3320" y="1490"/>
+        <di:waypoint x="3365" y="1490"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="di_R65" bpmnElement="R65">
+        <di:waypoint x="3290" y="150"/>
+        <di:waypoint x="3320" y="150"/>
+        <di:waypoint x="3320" y="1490"/>
+        <di:waypoint x="3365" y="1490"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="di_R66" bpmnElement="R66">
+        <di:waypoint x="3290" y="870"/>
+        <di:waypoint x="3320" y="870"/>
+        <di:waypoint x="3320" y="1490"/>
+        <di:waypoint x="3365" y="1490"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="di_R67" bpmnElement="R67">
+        <di:waypoint x="3290" y="990"/>
+        <di:waypoint x="3320" y="990"/>
+        <di:waypoint x="3320" y="1490"/>
+        <di:waypoint x="3365" y="1490"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="di_R68" bpmnElement="R68">
+        <di:waypoint x="3290" y="1110"/>
+        <di:waypoint x="3320" y="1110"/>
+        <di:waypoint x="3320" y="1490"/>
+        <di:waypoint x="3365" y="1490"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="di_R69" bpmnElement="R69">
+        <di:waypoint x="3290" y="1230"/>
+        <di:waypoint x="3320" y="1230"/>
+        <di:waypoint x="3320" y="1490"/>
+        <di:waypoint x="3365" y="1490"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="di_R70" bpmnElement="R70">
+        <di:waypoint x="3290" y="1350"/>
+        <di:waypoint x="3320" y="1350"/>
+        <di:waypoint x="3320" y="1490"/>
+        <di:waypoint x="3365" y="1490"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="di_R71" bpmnElement="R71">
+        <di:waypoint x="3415" y="1490"/>
+        <di:waypoint x="3460" y="1490"/>
+        <di:waypoint x="3460" y="150"/>
+        <di:waypoint x="3505" y="150"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="di_R72" bpmnElement="R72">
+        <di:waypoint x="3555" y="150"/>
+        <di:waypoint x="3630" y="150"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="di_R73" bpmnElement="R73">
+        <di:waypoint x="3555" y="150"/>
+        <di:waypoint x="3600" y="150"/>
+        <di:waypoint x="3600" y="270"/>
+        <di:waypoint x="3630" y="270"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="di_R74" bpmnElement="R74">
+        <di:waypoint x="3555" y="150"/>
+        <di:waypoint x="3600" y="150"/>
+        <di:waypoint x="3600" y="1630"/>
+        <di:waypoint x="3630" y="1630"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="di_R75" bpmnElement="R75">
+        <di:waypoint x="3730" y="150"/>
+        <di:waypoint x="3760" y="150"/>
+        <di:waypoint x="3760" y="1490"/>
+        <di:waypoint x="3812" y="1490"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="di_R76" bpmnElement="R76">
+        <di:waypoint x="3730" y="270"/>
+        <di:waypoint x="3760" y="270"/>
+        <di:waypoint x="3760" y="1490"/>
+        <di:waypoint x="3812" y="1490"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="di_R77" bpmnElement="R77">
+        <di:waypoint x="3730" y="1630"/>
+        <di:waypoint x="3760" y="1630"/>
+        <di:waypoint x="3760" y="1490"/>
+        <di:waypoint x="3812" y="1490"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="di_D04_eval_flow" bpmnElement="D04_eval_flow">
+        <di:waypoint x="2050" y="1630"/>
+        <di:waypoint x="2135" y="1630"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="di_D08_eval_flow" bpmnElement="D08_eval_flow">
+        <di:waypoint x="1890" y="150"/>
+        <di:waypoint x="1908" y="150"/>
+        <di:waypoint x="1908" y="510"/>
+        <di:waypoint x="1975" y="510"/>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="di_D10_eval_flow" bpmnElement="D10_eval_flow">
+        <di:waypoint x="2690" y="510"/>
+        <di:waypoint x="2765" y="510"/>
+      </bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</bpmn:definitions>

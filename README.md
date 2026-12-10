@@ -64,7 +64,7 @@ Each agent also runs on its own:
 | eflint_verifier | 8300 | 8310 |
 | qualification_proposer | 8400 | – |
 | eflint_property_author | 8500 | – |
-| regulatory_docs | – | 8110 |
+| regulatory_docs | 8111 | 8110 |
 
 [`RUN.md`](RUN.md) has all the commands, including how to install a single agent and start the
 eFLINT service.

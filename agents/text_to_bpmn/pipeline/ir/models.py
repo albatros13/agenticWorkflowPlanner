@@ -116,6 +116,7 @@ class Process(BaseModel):
     relations: list[Relation] = Field(default_factory=list)
     evidence_ids: list[str] = Field(default_factory=list)
     uncertainties: list[str] = Field(default_factory=list)
+    warnings: list[str] = Field(default_factory=list)  # what was wrong with the LLM's answer, for the user
 
     @model_validator(mode="after")
     def _check(self) -> "Process":

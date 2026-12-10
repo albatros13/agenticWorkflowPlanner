@@ -3,7 +3,7 @@
     uvicorn agents.petriflow_generator.service:app --port 8220
 
 Serves the shared agent contract (``/agent/manifest``, ``/agent/invoke_sync``, ``/agent/invoke``,
-``/agent/jobs/{id}``) plus a typed convenience endpoint ``POST /generate``. Point the coordinator
+``/agent/jobs/{id}``) plus a typed convenience endpoint ``POST /generate``, and the saved models under ``/models``. Point the coordinator
 at it with ``transport: http, base_url: http://localhost:8220`` in ``config/agents.json``.
 """
 from __future__ import annotations
@@ -14,13 +14,16 @@ import uuid
 from fastapi.responses import JSONResponse
 
 from agents.contract import AgentRequest
-from agents.contract.service import make_agent_app
+from agents.contract.service import add_model_routes, make_agent_app, serve
 
-from .agent import GENERATE_PETRIFLOW, PetriflowGeneratorHandler
+from .agent import (COMPARE_PETRIFLOW, DELETE_PETRIFLOW, GENERATE_PETRIFLOW, GET_PETRIFLOW, LIST_PETRIFLOW,
+                    STORE_PETRIFLOW, PetriflowGeneratorHandler)
 from .schemas import GenerateRequest, GenerateResponse
 
 _handler = PetriflowGeneratorHandler()
 app = make_agent_app("petriflow_generator agent", lambda: _handler)  # shared contract endpoints
+add_model_routes(app, lambda: _handler, list_=LIST_PETRIFLOW, get=GET_PETRIFLOW, store=STORE_PETRIFLOW,
+                 delete=DELETE_PETRIFLOW, compare=COMPARE_PETRIFLOW)
 
 
 @app.post("/generate", response_model=GenerateResponse)
@@ -34,9 +37,7 @@ def generate(body: GenerateRequest):
 
 
 def main() -> None:  # pragma: no cover - manual entrypoint
-    import uvicorn
-
-    uvicorn.run(app, host="0.0.0.0", port=int(os.getenv("PETRIFLOW_PORT", "8220")))
+    serve(app, int(os.getenv("PETRIFLOW_PORT", "8220")))
 
 
 if __name__ == "__main__":  # pragma: no cover

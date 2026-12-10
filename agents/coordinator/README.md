@@ -234,6 +234,7 @@ download button, Petri net badges with a **Download .pnml** button, and the acti
 | --- | --- |
 | `POST /coordinator/message` | Main entry point: `{text, user_id?, project_id?}` → `{reply, intent, project, state, allowed_actions, agent_result, similar, needs_input}`. |
 | `POST /coordinator/projects/{id}/artifacts?user_id=` | Import one model from the UI: `{kind: "eflint" / "petri_net" / "bpmn", source}`. Returns a coordinator response; invalid inputs return 400, missing/unowned projects 404. |
+| `POST /coordinator/projects/{id}/compare?user_id=` | Compare two of the project's models: `{kind: "bpmn" / "petri_net" / "petriflow", refs?, explain?}`; by default the last two. |
 | `GET /coordinator/projects?user_id=` | List a user's projects. |
 | `GET /coordinator/projects/{id}?user_id=` | Project detail: state, runs, history, and `artifacts` with the saved filename (or null) for each model type. |
 | `DELETE /coordinator/projects/{id}?user_id=` | Delete a project and its hand-off folder. |
