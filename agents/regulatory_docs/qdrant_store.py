@@ -88,7 +88,7 @@ class QdrantDocumentStore:
         self._collection = collection
 
     def ensure_collection(self, *, dimension: int, distance: str = "cosine", recreate: bool = False) -> None:
-        from qdrant_client.models import Distance, PayloadSchemaType, VectorParams  # noqa: PLC0415 - optional dep
+        from qdrant_client.models import Distance, VectorParams  # noqa: PLC0415 - optional dep
 
         dist = Distance[_DISTANCES.get(distance.lower(), "COSINE")]
         params = VectorParams(size=dimension, distance=dist)
@@ -98,6 +98,11 @@ class QdrantDocumentStore:
             exists = False
         if not exists:
             self._client.create_collection(self._collection, vectors_config=params)
+        self._index_doc_id()
+
+    def _index_doc_id(self) -> None:
+        from qdrant_client.models import PayloadSchemaType  # noqa: PLC0415 - optional dep
+
         # Filtering by doc_id (delete_document) needs a keyword index on cloud clusters; creating
         # an existing index is a no-op, so this also upgrades collections made before it existed.
         self._client.create_payload_index(self._collection, field_name="doc_id",
@@ -118,6 +123,7 @@ class QdrantDocumentStore:
 
         if not self._client.collection_exists(self._collection):
             return
+        self._index_doc_id()  # the collection may predate the index
         self._client.delete(self._collection, points_selector=FilterSelector(filter=Filter(
             must=[FieldCondition(key="doc_id", match=MatchValue(value=doc_id))])))
 

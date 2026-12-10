@@ -19,19 +19,19 @@ Agent extras: `text_to_bpmn`, `text_to_eflint`, `coordinator`, `regulatory_docs`
 
 ```bash
 uv run uvicorn agents.coordinator.service:app            --port 8070   # coordinator: chat at /, workbench at /workbench (one worker only)
-uv run uvicorn agents.text_to_bpmn.demo.main:app         --port 8080   # text -> BPMN demo
-uv run uvicorn agents.text_to_eflint.demo.main:app       --port 8090   # text -> eFLINT demo
 uv run uvicorn agents.text_to_eflint.service:app         --port 8091   # text -> eFLINT service
-uv run uvicorn agents.regulatory_docs.demo.main:app      --port 8110   # regulatory docs demo
 uv run uvicorn agents.petri_net_generator.service:app    --port 8200   # text / BPMN -> Petri net service
-uv run uvicorn agents.petri_net_generator.demo.main:app  --port 8210   # Petri net viewer (token game)
 uv run uvicorn agents.eflint_verifier.service:app        --port 8300   # eFLINT verifier service (needs external service)
-uv run uvicorn agents.eflint_verifier.demo.main:app      --port 8310   # eFLINT verifier demo
 uv run uvicorn agents.qualification_proposer.service:app --port 8400   # qualification proposer service
 uv run uvicorn agents.eflint_property_author.service:app --port 8500   # eFLINT property author service
-
 uv run python -m agents.petri_net_generator.from_bpmn_run                   # list saved text_to_bpmn runs
 uv run python -m agents.petri_net_generator.from_bpmn_run <run_id> --out nets/ --dot
+
+uv run uvicorn agents.regulatory_docs.demo.main:app      --port 8110   # regulatory docs demo
+uv run uvicorn agents.text_to_bpmn.demo.main:app         --port 8080   # text -> BPMN demo
+uv run uvicorn agents.petri_net_generator.demo.main:app  --port 8210   # Petri net viewer (token game)
+uv run uvicorn agents.text_to_eflint.demo.main:app       --port 8090   # text -> eFLINT demo
+uv run uvicorn agents.eflint_verifier.demo.main:app      --port 8310   # eFLINT verifier demo
 ```
 
 ## External eFLINT model-checking service

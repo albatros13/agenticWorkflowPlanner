@@ -1,34 +1,40 @@
 """The document library: upload (register) and find regulatory documents.
 
-A document is stored under ``<root>/<doc_id>/`` as two files:
+A document is stored under ``<root>/<doc_id>/`` as:
 
 * ``document.json`` — the parsed :class:`Document` (structure + exact source locations),
-  reusing the text_to_bpmn ingestion loaders so markdown/txt/PDF are all supported;
+  reusing the text_to_bpmn ingestion loaders so markdown/txt/PDF/Word are all supported;
 * ``meta.json`` — a :class:`DocumentRecord` the UI lists and selects from, including which
-  vectorizations have been run.
+  vectorizations have been run;
+* ``vectors/<profile>.json`` — vectors computed but not uploaded to Qdrant (yet), if any.
 
 ``doc_id`` is a content hash, so re-uploading the same bytes is idempotent (returns the existing
-record) rather than creating duplicates. Only metadata/structure is kept here — vectors live in
-Qdrant (see :mod:`.vectorizer`).
+record) rather than creating duplicates. Uploaded vectors live in Qdrant (see :mod:`.vectorizer`).
 """
 from __future__ import annotations
 
 import hashlib
+import json
 import os
 import re
+import shutil
 from datetime import datetime, timezone
 from pathlib import Path
+from urllib.parse import quote
 
 from pydantic import BaseModel, Field
 
 from agents.storage import agent_storage
 
 from agents.text_to_bpmn.pipeline.ingestion.base import Document, DocumentLoader
+from agents.text_to_bpmn.pipeline.ingestion.docx_loader import DocxLoader
 from agents.text_to_bpmn.pipeline.ingestion.markdown_loader import MarkdownLoader
 from agents.text_to_bpmn.pipeline.ingestion.pdf_loader import PdfLoader
 
 _PREVIEW_CHARS = 240
 _DOC_ID = re.compile(r"^[0-9a-f]{12}$")  # see _doc_id: a 12-hex-digit content hash
+# Uploads used to be catalogued under the name of their temporary copy ("tmp89d5v4lu.md").
+_TEMP_NAME = re.compile(r"^tmp[a-z0-9_]{8}\.\w+$")
 
 
 class DocumentRecord(BaseModel):
@@ -37,13 +43,14 @@ class DocumentRecord(BaseModel):
     doc_id: str
     title: str
     source_document: str
-    kind: str                       # "markdown" | "pdf" | "text"
+    kind: str                       # "markdown" | "pdf" | "docx" | "text"
     n_blocks: int = 0
     n_chars: int = 0
     preview: str = ""
     created_at: str = ""
     vectorized: bool = False
-    vectorizations: list[dict] = Field(default_factory=list)
+    vectorizations: list[dict] = Field(default_factory=list)   # uploads to Qdrant
+    local_vectors: list[dict] = Field(default_factory=list)    # saved here, not uploaded
 
 
 def _now_iso() -> str:
@@ -56,7 +63,7 @@ class DocumentLibrary:
     def __init__(self, root: str | Path):
         self.root = Path(root)
         self.root.mkdir(parents=True, exist_ok=True)
-        self._loaders: list[DocumentLoader] = [MarkdownLoader(), PdfLoader()]
+        self._loaders: list[DocumentLoader] = [MarkdownLoader(), PdfLoader(), DocxLoader()]
 
     # ---- upload --------------------------------------------------------------
     def add_from_text(
@@ -81,12 +88,14 @@ class DocumentLibrary:
             raise ValueError(f"Unsupported document type: {path.suffix!r}")
         doc_id = self._doc_id(path.read_bytes())
         document = loader.load(path)
+        if not document.text.strip():
+            raise ValueError(f"No text could be read from {name or path.name!r}.")
         document.id = doc_id  # normalize to the content hash for idempotent storage
         for block in document.blocks:
             block.id = block.id.replace(path.stem, doc_id, 1)
         if name:
             document.source_document = name
-        kind = "pdf" if path.suffix.lower() == ".pdf" else "markdown"
+        kind = {".pdf": "pdf", ".docx": "docx"}.get(path.suffix.lower(), "markdown")
         return self._store(document, kind=kind, title=name or path.name)
 
     # ---- find / read ---------------------------------------------------------
@@ -132,16 +141,54 @@ class DocumentLibrary:
         self._write_meta(meta)
         return meta
 
+    # ---- vectors not (yet) in Qdrant -----------------------------------------
+    def save_vectors(self, doc_id: str, profile: str, info: dict, points: list[dict]) -> DocumentRecord:
+        """Keep the vectors computed with ``profile``, replacing that profile's earlier ones."""
+        meta = self.get(doc_id)
+        path = self._vectors_path(doc_id, profile)
+        path.parent.mkdir(exist_ok=True)
+        path.write_text(json.dumps(points), encoding="utf-8")
+        meta.local_vectors = [v for v in meta.local_vectors if v.get("profile") != profile]
+        meta.local_vectors.append({**info, "profile": profile, "vectors": len(points), "at": _now_iso()})
+        self._write_meta(meta)
+        return meta
+
+    def load_vectors(self, doc_id: str, profile: str) -> tuple[dict, list[dict]]:
+        """``(info, points)`` as saved for ``profile``."""
+        info = next((v for v in self.get(doc_id).local_vectors if v.get("profile") == profile), None)
+        path = self._vectors_path(doc_id, profile)
+        if info is None or not path.is_file():
+            raise KeyError(f"No vectors saved for document {doc_id!r} with profile {profile!r}")
+        return info, json.loads(path.read_text(encoding="utf-8"))
+
+    def discard_vectors(self, doc_id: str, profile: str) -> DocumentRecord:
+        meta = self.get(doc_id)
+        meta.local_vectors = [v for v in meta.local_vectors if v.get("profile") != profile]
+        self._write_meta(meta)
+        self._vectors_path(doc_id, profile).unlink(missing_ok=True)
+        return meta
+
+    def _vectors_path(self, doc_id: str, profile: str) -> Path:
+        return self._doc_dir(doc_id) / "vectors" / f"{quote(profile, safe='')}.json"
+
+    def delete(self, doc_id: str) -> DocumentRecord:
+        """Remove a document from the library (not its vectors); returns its last record."""
+        meta = self.get(doc_id)
+        shutil.rmtree(self._doc_dir(doc_id))
+        return meta
+
     # ---- internals -----------------------------------------------------------
     def _store(self, document: Document, *, kind: str, title: str) -> DocumentRecord:
         doc_dir = self.root / document.id
         existing = self._read_meta(doc_dir)
-        if existing is not None:
-            return existing  # idempotent: same content hash already uploaded
+        if existing is not None:  # idempotent: same content hash already uploaded
+            if _TEMP_NAME.match(existing.title) and not _TEMP_NAME.match(title):
+                existing.title, existing.source_document = title, document.source_document
+                self._write_document(document)
+                self._write_meta(existing)
+            return existing
         doc_dir.mkdir(parents=True, exist_ok=True)
-        (doc_dir / "document.json").write_text(
-            document.model_dump_json(indent=2), encoding="utf-8"
-        )
+        self._write_document(document)
         record = DocumentRecord(
             doc_id=document.id,
             title=title,
@@ -154,6 +201,11 @@ class DocumentLibrary:
         )
         self._write_meta(record)
         return record
+
+    def _write_document(self, document: Document) -> None:
+        (self.root / document.id / "document.json").write_text(
+            document.model_dump_json(indent=2), encoding="utf-8"
+        )
 
     def _write_meta(self, record: DocumentRecord) -> None:
         (self.root / record.doc_id / "meta.json").write_text(

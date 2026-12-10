@@ -5,8 +5,8 @@ from a library, and **vectorize** the selected document into **Qdrant** for late
 `text_to_eflint` agent can also read library documents by `document_id`.
 
 - **Intents:** `upload_document`, `find_documents`, `vectorize_document`, `list_vectorized`,
-  `search_vectors`.
-- **Registered:** in-process in `config/agents.json`. The coordinator routes all five intents from
+  `search_vectors`, `delete_document`, `document_vectors` and `upload_vectors` (the last three: demo app only).
+- **Registered:** in-process in `config/agents.json`. The coordinator routes the first five intents from
   chat, except that its uploads take pasted text only. Upload files through the demo app.
 
 ## Intents
@@ -15,7 +15,10 @@ from a library, and **vectorize** the selected document into **Qdrant** for late
 | --- | --- | --- |
 | `upload_document` | `text` or `path`; optional `title`, `source_document` | `document` (the library record) and the available `profiles` |
 | `find_documents` | optional `query` | `documents`, `count`, `profiles` |
-| `vectorize_document` | `doc_id`; optional `profile` (default from config) | `vectorization` (collection, cluster, dimension, points, embedding model) and the updated `document` |
+| `vectorize_document` | `doc_id`; optional `profile` (default from config), `upload` (default true; false saves the vectors in the library only) | `vectorization` (collection, cluster, dimension, points, embedding model, `uploaded`) and the updated `document` |
+| `upload_vectors` | `doc_id`; optional `profile` | uploads vectors saved in the library; same output as `vectorize_document`; demo only |
+| `delete_document` | `doc_id` | the removed `document`, `vectors_deleted` and `unchecked` (unreadable collections); demo only, not advertised to the coordinator |
+| `document_vectors` | `doc_id` | `vectors` (total) and the count per collection in `collections`; demo only |
 | `list_vectorized` | optional `profile` (default: all profiles) | `collections` (cluster, collection, profiles, `documents`, and an `error` if that collection can't be read) and `count` |
 | `search_vectors` | `query`; optional `profile`, `limit` (1–50, default 5) | `query`, `profile`, `cluster`, `collection` and `hits` (score, text, title, section and source location) |
 
@@ -24,7 +27,7 @@ from a library, and **vectorize** the selected document into **Qdrant** for late
 - **Document library** (`library.py`): a file-backed catalogue under the agent's private storage
   (`documents/<doc_id>/document.json` + `meta.json`). `doc_id` is a **content hash**, so
   re-uploading the same bytes is idempotent. It reuses the text→BPMN ingestion loaders, so
-  Markdown, plain text and PDF are supported. Each record keeps its vectorization history.
+  Markdown, plain text, PDF and Word (`.docx`, without footnotes) are supported. Each record keeps its vectorization history.
 - **Vectorization profiles** (`config.py`, `config/vectorization.json`): a named profile fixes
   the embedding backend (provider, model, dimension, batch size), the chunking, and the target
   Qdrant cluster, collection and distance. Swapping a model or collection is a config edit.
@@ -51,16 +54,23 @@ uv sync --extra regulatory_docs        # or: cd agents/regulatory_docs && uv syn
 uv run uvicorn agents.regulatory_docs.demo.main:app --port 8110   # open http://localhost:8110
 ```
 
-Paste or upload a document (Markdown / txt / PDF), search and select one, choose a vectorization
-profile, and push it to Qdrant.
+Paste or upload a document (Markdown / txt / PDF / Word), search and select one, choose a vectorization
+profile, and vectorize it. With **Upload to Qdrant store** ticked (the default) the vectors are
+stored in the profile's collection; otherwise, or if the upload fails, they are kept in the library
+and the document offers an upload button. The `offline` profile has no permanent store. The bin icon next to a document deletes it and its
+vectors in Qdrant, after a confirmation that says how many vectors that is. If a collection known to
+hold its vectors can't be reached, nothing is deleted.
 
 | Endpoint | Purpose |
 | --- | --- |
 | `POST /api/upload` | Upload pasted text. |
 | `POST /api/upload_file` | Upload a file (multipart). |
 | `GET /api/documents?query=` | List or search the library. |
+| `DELETE /api/documents/{doc_id}` | Delete a document and its vectors in Qdrant. |
+| `GET /api/documents/{doc_id}/vectors` | Count the vectors Qdrant holds for a document. |
 | `GET /api/profiles` | Vectorization profiles. |
-| `POST /api/vectorize` | Vectorize `{doc_id, profile}`. |
+| `POST /api/vectorize` | Vectorize `{doc_id, profile, upload}`. |
+| `POST /api/upload_vectors` | Upload saved vectors `{doc_id, profile}` to Qdrant. |
 | `GET /api/health` | Health check. |
 
 The `default` and `openai-large` profiles need `OPENAI_API_KEY` and
@@ -78,7 +88,7 @@ The `default` and `openai-large` profiles need `OPENAI_API_KEY` and
 
 ## Tests
 
-`tests/regulatory_docs/` (32 tests) use the `hash` embedder and an in-memory vector store.
+`tests/regulatory_docs/` (52 tests) use the `hash` embedder and an in-memory vector store.
 `test_cloud_qdrant.py` also writes to a throwaway collection on the **live cloud Qdrant** (and
 deletes it) when `QDRANT_URL` / `QDRANT_API_KEY` are set; otherwise it skips.
 

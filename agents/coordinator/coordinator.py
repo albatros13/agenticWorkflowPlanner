@@ -500,7 +500,8 @@ class Coordinator(WorkbenchCommands, ProjectArtifacts, CounterexampleCommands):
                 # one derived from the project's BPMN or description is only a derived view.
                 foreign = (H.normalized(bpmn_xml) != H.normalized(model) if bpmn_xml else
                            bool(description) and H.normalized(description) != H.normalized(project.description))
-        result = self._invoke(I.GENERATE_PETRI_NET, {**payload, "output_formats": ["pnml"]}, project)
+        # DOT lets the chat demo draw the net without a second round trip.
+        result = self._invoke(I.GENERATE_PETRI_NET, {**payload, "output_formats": ["pnml", "dot"]}, project)
         if result is None:
             return self._reply(project, I.GENERATE_PETRI_NET, needs_input=True,
                                reply="The Petri net generator agent is not available.")

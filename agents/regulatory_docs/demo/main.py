@@ -3,10 +3,14 @@
 Thin HTTP shim over :class:`~agents.regulatory_docs.agent.RegulatoryDocsHandler`:
 
 * ``POST /api/upload``      — register a document from pasted text (``{text, title}``)
-* ``POST /api/upload_file`` — register a document from an uploaded file (markdown/txt/PDF)
+* ``POST /api/upload_file`` — register a document from an uploaded file (markdown/txt/PDF/Word)
 * ``GET  /api/documents``   — list/search uploaded documents (``?query=``)
+* ``DELETE /api/documents/{doc_id}`` — remove a document and its vectors in Qdrant
+* ``GET  /api/documents/{doc_id}/vectors`` — how many vectors Qdrant holds for a document
 * ``GET  /api/profiles``    — vectorization options from ``config/vectorization.json``
-* ``POST /api/vectorize``   — vectorize a selected document (``{doc_id, profile}``)
+* ``POST /api/vectorize``   — vectorize a selected document (``{doc_id, profile, upload}``; ``upload: false``
+  saves the vectors in the library only)
+* ``POST /api/upload_vectors`` — upload vectors saved in the library to Qdrant (``{doc_id, profile}``)
 * ``GET  /api/vectorized``  — documents actually stored in Qdrant, per collection (``?profile=``)
 * ``POST /api/search``      — semantic search over a profile's collection (``{query, profile, limit}``)
 
@@ -27,10 +31,13 @@ from pydantic import BaseModel, Field
 
 from agents.contract import AgentRequest
 from agents.regulatory_docs.agent import (
+    DELETE_DOCUMENT,
+    DOCUMENT_VECTORS,
     FIND_DOCUMENTS,
     LIST_VECTORIZED,
     SEARCH_VECTORS,
     UPLOAD_DOCUMENT,
+    UPLOAD_VECTORS,
     VECTORIZE_DOCUMENT,
     RegulatoryDocsHandler,
 )
@@ -58,6 +65,12 @@ class UploadRequest(BaseModel):
 
 
 class VectorizeRequest(BaseModel):
+    doc_id: str = Field(min_length=1)
+    profile: str = ""
+    upload: bool = True
+
+
+class UploadVectorsRequest(BaseModel):
     doc_id: str = Field(min_length=1)
     profile: str = ""
 
@@ -98,6 +111,16 @@ def documents(query: str = "") -> dict:
     return _run(FIND_DOCUMENTS, {"query": query or None})
 
 
+@app.delete("/api/documents/{doc_id}")
+def delete_document(doc_id: str) -> dict:
+    return _run(DELETE_DOCUMENT, {"doc_id": doc_id})
+
+
+@app.get("/api/documents/{doc_id}/vectors")
+def document_vectors(doc_id: str) -> dict:
+    return _run(DOCUMENT_VECTORS, {"doc_id": doc_id})
+
+
 @app.get("/api/profiles")
 def profiles() -> dict:
     return {"profiles": _run(FIND_DOCUMENTS, {}).get("profiles", [])}
@@ -105,7 +128,14 @@ def profiles() -> dict:
 
 @app.post("/api/vectorize")
 def vectorize(req: VectorizeRequest) -> dict:
-    return _run(VECTORIZE_DOCUMENT, {"doc_id": req.doc_id, "profile": req.profile or None})
+    return _run(
+        VECTORIZE_DOCUMENT, {"doc_id": req.doc_id, "profile": req.profile or None, "upload": req.upload}
+    )
+
+
+@app.post("/api/upload_vectors")
+def upload_vectors(req: UploadVectorsRequest) -> dict:
+    return _run(UPLOAD_VECTORS, {"doc_id": req.doc_id, "profile": req.profile or None})
 
 
 @app.get("/api/vectorized")

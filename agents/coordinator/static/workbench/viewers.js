@@ -4,7 +4,7 @@ function dispose(view) {
   if (view.disposed) return;
   view.disposed = true; view.observer?.disconnect(); view.viewer?.destroy(); view.cleanup?.();
 }
-function netNavigation(container, svg, view) {
+export function netNavigation(container, svg, view) {
   const initial = (svg.getAttribute('viewBox') || '0 0 800 600').split(/[ ,]+/).map(Number);
   let box = [...initial], pointer;
   const paint = () => svg.setAttribute('viewBox',box.join(' '));
@@ -44,7 +44,7 @@ export async function renderModel(w, force = false) {
       view.viewer = new window.BpmnJS({container,height:'100%',width:'100%'});
       await view.viewer.importXML(source);
       if (!current()) { dispose(view); return; }
-      view.fit = () => view.viewer.get('canvas').zoom('fit-viewport'); view.fit();
+      view.fit = () => { const canvas = view.viewer.get('canvas'); canvas.resized(); canvas.zoom('fit-viewport','auto'); }; view.fit();
       view.observer = new ResizeObserver(() => { if (current() && container.clientWidth && container.clientHeight) view.viewer.get('canvas').resized?.(); });
       view.observer.observe(container);
     } else {

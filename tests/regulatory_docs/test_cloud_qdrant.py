@@ -124,3 +124,18 @@ def test_revectorize_is_idempotent_in_cloud(tmp_path, cloud_collection):
     second = handler.handle(AgentRequest(intent=VECTORIZE_DOCUMENT, payload={"doc_id": doc_id}))
     assert second.ok, second.error
     assert client.count(collection, exact=True).count == count_after_first
+
+
+def test_delete_document_works_on_a_collection_without_the_doc_id_index(cloud_collection):
+    """Cloud Qdrant refuses to filter on an unindexed field; older collections have no index."""
+    from qdrant_client.models import Distance, PointStruct, VectorParams
+
+    from agents.regulatory_docs.qdrant_store import QdrantDocumentStore
+
+    client, name = cloud_collection
+    client.create_collection(name, vectors_config=VectorParams(size=2, distance=Distance.COSINE))
+    client.upsert(name, points=[PointStruct(id=i, vector=[1.0, float(i)], payload={"doc_id": d})
+                                for i, d in enumerate(["a", "a", "b"])])
+    store = QdrantDocumentStore(client, name)
+    store.delete_document("a")
+    assert [(d["doc_id"], d["chunks"]) for d in store.list_documents()] == [("b", 1)]

@@ -35,11 +35,11 @@
     <div class="segmented" aria-label="Physical model"><button data-model="bpmn" aria-pressed="true">BPMN</button><button data-model="petri_net" aria-pressed="false">Petri net</button></div>
     <span id="model-state" class="editor-status"></span>
     <button id="save-model" data-mutation hidden>Save</button><button id="discard-model" hidden>Discard</button>
-    <div class="spacer"></div><button id="open-description">Description</button><button data-action="translate_bpmn" data-mutation>Translate to Petri net</button>
+    <div class="spacer"></div><button id="expand-model" aria-pressed="false" title="Show the diagram in the full window (Esc to close)">Expand</button><button id="open-description">Description</button><button data-action="translate_bpmn" data-mutation>Translate to Petri net</button>
     <details class="menu"><summary aria-label="Model menu">⋯</summary><div class="menu-items"><button id="import-model">Import model</button><button id="download-model">Download model</button><button id="fit-model">Fit diagram</button><button id="retry-model">Reload diagram</button><details><summary>Model details &amp; diagnostics</summary><div id="model-diagnostics"></div></details></div></details>
   </div>
   <p id="physical-status" class="local-status" role="status" hidden></p>
-  <div id="bpmn-view" class="viewer" aria-label="BPMN diagram" tabindex="0"></div><div id="net-view" class="viewer" aria-label="Petri net diagram" tabindex="0" hidden></div>
+  <div id="model-stage" class="model-stage"><div id="bpmn-view" class="viewer" aria-label="BPMN diagram" tabindex="0"></div><div id="net-view" class="viewer" aria-label="Petri net diagram" tabindex="0" hidden></div><button id="collapse-model" class="collapse-model" hidden>Collapse</button></div>
 </section>
 <section role="tabpanel" id="qualification" aria-labelledby="tab-qualification" class="workspace-panel" hidden>
   <div class="workspace-bar"><div id="qualification-prerequisites" class="readiness"></div><div class="spacer"></div><div class="pane-switch" data-panes="qualification-panes" aria-label="Qualification pane"><button aria-pressed="true" data-pane="0">Conversation</button><button aria-pressed="false" data-pane="1">Rules</button></div></div>

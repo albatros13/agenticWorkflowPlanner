@@ -68,7 +68,17 @@
   .diagram-wrap { margin-top:8px; border:1px solid var(--line); border-radius:10px; overflow:hidden; background:#fff; }
   .diagram-wrap .bar { display:flex; justify-content:space-between; align-items:center; padding:6px 10px; background:#f8fafc; border-bottom:1px solid var(--line); }
   .diagram-wrap .bar button { background:#f1f5f9; color:#334155; font-size:11px; padding:4px 9px; }
-  .canvas { height:320px; }
+  .diagram-wrap .bar .tools { display:flex; gap:4px; flex:none; }
+  .msg.bot:has(.diagram-wrap .canvas) { width:80%; }
+  /* Drag the bottom-right corner to resize; Expand fills the window (Esc closes). */
+  .canvas { height:360px; min-height:180px; resize:vertical; overflow:hidden; position:relative; background:#fff; }
+  .net-canvas { touch-action:none; cursor:grab; }
+  .net-canvas:active { cursor:grabbing; }
+  .net-canvas>svg { width:100%; height:100%; display:block; }
+  .canvas .note { padding:12px; color:var(--muted); white-space:normal; }
+  .canvas .note.bad { color:var(--bad); }
+  .diagram-wrap.expanded { position:fixed; inset:16px; z-index:50; margin:0; display:flex; flex-direction:column; box-shadow:0 0 0 100vmax #0f172a8c; white-space:normal; }
+  .diagram-wrap.expanded .canvas { flex:1; height:auto!important; resize:none; }
   .property-panel { white-space:normal; min-width:0; }
   .property-panel .bar { gap:12px; flex-wrap:wrap; }
   .property-body { padding:12px; }
@@ -147,6 +157,7 @@
 
 <script src="https://unpkg.com/bpmn-js@17.11.1/dist/bpmn-navigated-viewer.development.js"></script>
 <script src="/static/counterexamples.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@viz-js/viz@3/lib/viz-standalone.js"></script>
 <script src="/static/project-models.js"></script>
 <script>
 const $ = (s) => document.querySelector(s);
@@ -319,65 +330,105 @@ function handleResponse(data, requestUser = userId()) {
   loadProjects();
 }
 
-// ---- Diagram --------------------------------------------------------------
+// ---- Diagram frame (shared by BPMN and Petri net) ---------------------------
+// A resizable canvas with an Expand toggle that fills the window; Esc collapses it.
 let viewerSeq = 0;
-async function renderDiagram(bubble, out) {
-  const id = 'canvas-' + (++viewerSeq);
-  const v = out.validation || {};
-  const c = (out.resources && out.resources.counts) || {};
-  const badge = (ok, label) => `<span class="badge ${ok ? 'b-ok':'b-bad'}">${ok?'✓':'✕'} ${label}</span>`;
-  const badges =
-    (v.bpmn_valid!=null ? badge(v.bpmn_valid,'BPMN valid') : '') +
-    (v.connectivity_ok!=null ? badge(v.connectivity_ok,'Connected') : '') +
-    (v.dmn_valid!=null ? badge(v.dmn_valid,'DMN valid') : '') +
-    (c.nodes!=null ? `<span class="badge b-info">${c.nodes} nodes · ${c.flows} flows</span>` : '');
-
+const badge = (ok, label) => `<span class="badge ${ok ? 'b-ok':'b-bad'}">${ok?'✓':'✕'} ${label}</span>`;
+function diagramFrame(bubble, badges, extraButtons, canvasClass = '') {
   const wrap = document.createElement('div');
   wrap.className = 'diagram-wrap';
   wrap.innerHTML = `
     <div class="bar">
       <div class="badges">${badges}</div>
-      <div><button data-fit>Fit</button> <button data-dl>Download .bpmn</button></div>
+      <div class="tools"><button data-fit title="Fit the diagram to the view">Fit</button>
+        <button data-expand aria-pressed="false" title="Show the diagram in the full window (Esc to close)">Expand</button>${extraButtons}</div>
     </div>
-    <div class="canvas" id="${id}"></div>`;
+    <div class="canvas ${canvasClass}" id="canvas-${++viewerSeq}" tabindex="0"></div>`;
   bubble.appendChild(wrap);
-  $('#log').scrollTop = $('#log').scrollHeight;
-
-  try {
-    const viewer = new BpmnJS({ container: '#' + id });
-    await viewer.importXML(out.bpmn_xml);
-    viewer.get('canvas').zoom('fit-viewport');
-    wrap.querySelector('[data-fit]').onclick = () => viewer.get('canvas').zoom('fit-viewport');
-  } catch (e) {
-    wrap.querySelector('.canvas').innerHTML = `<div style="padding:12px;color:var(--bad)">Could not render BPMN: ${esc(e.message)}</div>`;
-  }
-  wrap.querySelector('[data-dl]').onclick = () => {
-    const blob = new Blob([out.bpmn_xml], { type:'application/xml' });
-    const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
-    a.download = (activeProjectName || 'process') + '.bpmn'; a.click();
+  const canvas = wrap.querySelector('.canvas'), expand = wrap.querySelector('[data-expand]');
+  const frame = {wrap, canvas, fit: () => {}, resized: () => {}};
+  const setExpanded = on => {
+    document.querySelectorAll('.diagram-wrap.expanded').forEach(other => { if (other !== wrap) other.collapse?.(); });
+    wrap.classList.toggle('expanded', on);
+    expand.textContent = on ? 'Collapse' : 'Expand'; expand.setAttribute('aria-pressed', String(on));
+    requestAnimationFrame(() => { frame.resized(); frame.fit(); });
+    if (on) canvas.focus({preventScroll: true});
   };
+  wrap.collapse = () => setExpanded(false);
+  expand.onclick = () => setExpanded(!wrap.classList.contains('expanded'));
+  wrap.querySelector('[data-fit]').onclick = () => frame.fit();
+  new ResizeObserver(() => { if (canvas.clientWidth && canvas.clientHeight) frame.resized(); }).observe(canvas);
+  $('#log').scrollTop = $('#log').scrollHeight;
+  return frame;
+}
+document.addEventListener('keydown', event => {
+  const open = document.querySelector('.diagram-wrap.expanded');
+  if (event.key === 'Escape' && open) { event.preventDefault(); open.collapse(); }
+});
+function downloadText(source, name, type) {
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([source], {type}));
+  a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+
+// ---- BPMN -----------------------------------------------------------------
+async function renderDiagram(bubble, out) {
+  const v = out.validation || {};
+  const c = (out.resources && out.resources.counts) || {};
+  const badges =
+    (v.bpmn_valid!=null ? badge(v.bpmn_valid,'BPMN valid') : '') +
+    (v.connectivity_ok!=null ? badge(v.connectivity_ok,'Connected') : '') +
+    (v.dmn_valid!=null ? badge(v.dmn_valid,'DMN valid') : '') +
+    (c.nodes!=null ? `<span class="badge b-info">${c.nodes} nodes · ${c.flows} flows</span>` : '');
+  const frame = diagramFrame(bubble, badges, '<button data-dl>Download .bpmn</button>');
+  frame.wrap.querySelector('[data-dl]').onclick = () =>
+    downloadText(out.bpmn_xml, (activeProjectName || 'process') + '.bpmn', 'application/xml');
+  try {
+    const viewer = new BpmnJS({ container: frame.canvas, width:'100%', height:'100%' });
+    await viewer.importXML(out.bpmn_xml);
+    frame.fit = () => viewer.get('canvas').zoom('fit-viewport', 'auto');
+    frame.resized = () => viewer.get('canvas').resized();
+    frame.fit();
+  } catch (e) {
+    frame.canvas.innerHTML = `<div class="note bad">Could not render BPMN: ${esc(e.message)}</div>`;
+  }
 }
 
 // ---- Petri net (PNML) -----------------------------------------------------
-function renderPetriNet(bubble, out) {
+// Drawn with Graphviz (WASM) from the generator's DOT, or from the project's preview service
+// when only PNML is at hand. Wheel zooms, drag pans, 0 fits (same navigation as the workbench).
+async function renderPetriNet(bubble, out) {
   const v = out.validation || {}, n = out.net_summary || {};
-  const badge = (ok, label) => `<span class="badge ${ok ? 'b-ok':'b-bad'}">${ok?'✓':'✕'} ${label}</span>`;
-  const sound = v.soundness === 'not_checked'
+  const sound = !v.soundness || v.soundness === 'not_checked'
     ? '<span class="badge b-info">soundness not checked</span>' : badge(v.soundness === 'passed', 'Sound');
-  const wrap = document.createElement('div');
-  wrap.className = 'diagram-wrap';
-  wrap.innerHTML = `
-    <div class="bar">
-      <div class="badges">${badge(v.workflow_net, 'Workflow net')}${sound}
-        <span class="badge b-info">${n.places} places · ${n.transitions} transitions · ${n.arcs} arcs</span></div>
-      <div><button data-dl>Download .pnml</button></div>
-    </div>`;
-  bubble.appendChild(wrap);
-  wrap.querySelector('[data-dl]').onclick = () => {
-    const blob = new Blob([out.pnml], { type:'application/xml' });
-    const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
-    a.download = (out.process_name || activeProjectName || 'process') + '.pnml'; a.click();
-  };
+  const badges = (v.workflow_net!=null ? badge(v.workflow_net, 'Workflow net') : '') + sound +
+    (n.places!=null ? `<span class="badge b-info">${n.places} places · ${n.transitions} transitions · ${n.arcs} arcs</span>` : '');
+  const frame = diagramFrame(bubble, badges, '<button data-dl>Download .pnml</button>', 'net-canvas');
+  const projectId = activeProjectId, user = userId();
+  frame.wrap.querySelector('[data-dl]').onclick = () =>
+    downloadText(out.pnml, (out.process_name || activeProjectName || 'process') + '.pnml', 'application/xml');
+  frame.canvas.innerHTML = '<div class="note">Rendering Petri net…</div>';
+  try {
+    let dot = out.dot;
+    if (!dot && out.pnml && projectId) {
+      const r = await fetch(`/coordinator/projects/${encodeURIComponent(projectId)}/petri-net-preview?user_id=${encodeURIComponent(user)}`,
+        { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({source: out.pnml}) });
+      const data = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(typeof data.detail === 'string' ? data.detail : `preview failed (${r.status})`);
+      dot = data.dot;
+    }
+    if (!dot) throw new Error('no drawing was returned with this net. Download the PNML to view it in a Petri net editor.');
+    if (!window.Viz?.instance) throw new Error('the Graphviz viewer could not load.');
+    const svg = (await window.Viz.instance()).renderSVGElement(dot);
+    svg.setAttribute('role', 'img');
+    svg.setAttribute('aria-label', `Petri net${n.places!=null ? `: ${n.places} places and ${n.transitions} transitions` : ''}`);
+    frame.canvas.replaceChildren(svg);
+    const {netNavigation} = await import('/static/workbench/viewers.js');
+    const view = {};
+    netNavigation(frame.canvas, svg, view);
+    frame.fit = () => view.fit();
+  } catch (e) {
+    frame.canvas.innerHTML = `<div class="note bad">Could not draw the Petri net: ${esc(e.message)}</div>`;
+  }
 }
 
 // ---- eFLINT specification -------------------------------------------------

@@ -61,3 +61,128 @@ def test_empty_upload_rejected(tmp_path):
 def test_health_ok(tmp_path):
     _client(tmp_path, InMemoryStore())
     assert TestClient(demo.app).get("/api/health").json() == {"status": "ok"}
+
+
+def test_uploaded_file_is_listed_and_can_be_deleted(tmp_path):
+    store = InMemoryStore()
+    client = _client(tmp_path, store)
+    up = client.post("/api/upload_file", files={"file": ("act.md", MD.encode(), "text/markdown")})
+    assert up.status_code == 200, up.text
+    doc_id = up.json()["document"]["doc_id"]
+    assert [d["title"] for d in client.get("/api/documents").json()["documents"]] == ["act.md"]
+    other = client.post("/api/upload", json={"text": "# Tax\nFile annually."}).json()["document"]["doc_id"]
+    assert client.get(f"/api/documents/{doc_id}/vectors").json()["vectors"] == 0
+    for d in (doc_id, other):
+        client.post("/api/vectorize", json={"doc_id": d, "profile": "offline"})
+    kept = client.get(f"/api/documents/{other}/vectors").json()["vectors"]
+    info = client.get(f"/api/documents/{doc_id}/vectors").json()
+    assert info["vectors"] > 0 and info["vectors"] + kept == store.count()
+    assert [(c["collection"], c["vectors"]) for c in info["collections"]] == [("regs", info["vectors"])]
+
+    gone = client.delete(f"/api/documents/{doc_id}")
+    assert gone.status_code == 200 and gone.json()["vectors_deleted"] == info["vectors"]
+    assert [d["doc_id"] for d in client.get("/api/documents").json()["documents"]] == [other]
+    assert store.count() == kept > 0  # only the deleted document's vectors are removed
+    assert client.get(f"/api/documents/{doc_id}/vectors").status_code == 422
+    assert client.delete(f"/api/documents/{doc_id}").status_code == 422
+
+
+def test_delete_when_qdrant_is_unreachable(tmp_path):
+    class Down(InMemoryStore):
+        def list_documents(self):
+            raise ConnectionError("cluster down")
+
+    _client(tmp_path, InMemoryStore())
+    plain = TestClient(demo.app).post("/api/upload", json={"text": "# Tax\nFile annually."}).json()["document"]["doc_id"]
+    doc_id = TestClient(demo.app).post("/api/upload", json={"text": MD}).json()["document"]["doc_id"]
+    TestClient(demo.app).post("/api/vectorize", json={"doc_id": doc_id})
+
+    client = _client(tmp_path, Down())
+    # Vectors are known to exist: keep the document, so the delete can be repeated later.
+    resp = client.delete(f"/api/documents/{doc_id}")
+    assert resp.status_code == 422 and "cluster down" in resp.json()["detail"]
+    # Never vectorized: an unreachable cluster does not stand in the way, but is reported.
+    resp = client.delete(f"/api/documents/{plain}")
+    assert resp.status_code == 200 and resp.json()["unchecked"] == ["memory/regs"]
+    assert [d["doc_id"] for d in client.get("/api/documents").json()["documents"]] == [doc_id]
+
+
+def test_delete_covers_a_collection_that_no_longer_has_a_profile(tmp_path):
+    store = InMemoryStore()
+    client = _client(tmp_path, store)
+    doc_id = client.post("/api/upload", json={"text": MD}).json()["document"]["doc_id"]
+    client.post("/api/vectorize", json={"doc_id": doc_id})
+    renamed = {"default_profile": "p", "profiles": {"p": {"embedding": {"provider": "hash"},
+                                                         "qdrant": {"cluster": "memory", "collection": "new"}}}}
+    stores = {"regs": store, "new": InMemoryStore()}
+    handler = RegulatoryDocsHandler(library=DocumentLibrary(tmp_path), config=VectorizationConfig.model_validate(renamed),
+                                    store_factory=lambda cfg: stores[cfg.collection])
+    demo._handler = lambda: handler  # type: ignore[attr-defined]
+    assert client.delete(f"/api/documents/{doc_id}").json()["vectors_deleted"] > 0
+    assert store.count() == 0
+
+
+def test_delete_is_not_advertised_to_the_coordinator():
+    assert "delete_document" not in {c.intent for c in RegulatoryDocsHandler().manifest().capabilities}
+
+
+def _post(client, path, doc_id, **extra):
+    return client.post(path, json={"doc_id": doc_id, "profile": "offline", **extra})
+
+
+def _only_document(client):
+    (doc,) = client.get("/api/documents").json()["documents"]
+    return doc
+
+
+def test_vectorize_without_upload_then_upload(tmp_path):
+    store = InMemoryStore()
+    client = _client(tmp_path, store)
+    doc_id = client.post("/api/upload", json={"text": MD}).json()["document"]["doc_id"]
+
+    out = _post(client, "/api/vectorize", doc_id, upload=False).json()
+    n = out["vectorization"]["chunks"]
+    assert out["vectorization"]["uploaded"] is False and n > 0
+    assert store.count() == 0
+    doc = _only_document(client)
+    assert doc["vectorized"] is False
+    assert [(v["profile"], v["vectors"]) for v in doc["local_vectors"]] == [("offline", n)]
+
+    up = _post(client, "/api/upload_vectors", doc_id)
+    assert up.status_code == 200 and up.json()["vectorization"]["points_upserted"] == store.count() == n
+    doc = _only_document(client)
+    assert doc["vectorized"] is True and doc["local_vectors"] == []
+    assert not list((tmp_path / doc_id / "vectors").iterdir())
+    assert _post(client, "/api/upload_vectors", doc_id).status_code == 422  # nothing left to upload
+
+
+def test_failed_upload_keeps_the_vectors_for_a_retry(tmp_path):
+    class Down(InMemoryStore):
+        def upsert(self, points):
+            raise ConnectionError("cluster down")
+
+    client = _client(tmp_path, Down())
+    doc_id = client.post("/api/upload", json={"text": MD}).json()["document"]["doc_id"]
+    resp = _post(client, "/api/vectorize", doc_id)
+    assert resp.status_code == 422 and "saved in the library" in resp.json()["detail"]
+    assert _only_document(client)["local_vectors"] and not _only_document(client)["vectorized"]
+
+    store = InMemoryStore()
+    client = _client(tmp_path, store)
+    assert _post(client, "/api/upload_vectors", doc_id).status_code == 200
+    assert store.count() > 0
+
+
+def test_saved_vectors_of_another_model_are_not_uploaded(tmp_path):
+    store = InMemoryStore()
+    client = _client(tmp_path, store)
+    doc_id = client.post("/api/upload", json={"text": MD}).json()["document"]["doc_id"]
+    _post(client, "/api/vectorize", doc_id, upload=False)
+    changed = VectorizationConfig.model_validate(CFG)
+    changed.profiles["offline"].embedding.model = "newer-hash"
+    handler = RegulatoryDocsHandler(library=DocumentLibrary(tmp_path), config=changed,
+                                    store_factory=store_factory_for(store))
+    demo._handler = lambda: handler  # type: ignore[attr-defined]
+    resp = _post(client, "/api/upload_vectors", doc_id)
+    assert resp.status_code == 422 and "Vectorize the document again" in resp.json()["detail"]
+    assert store.count() == 0

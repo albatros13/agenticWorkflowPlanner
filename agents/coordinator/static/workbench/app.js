@@ -35,6 +35,7 @@ w.onRender = () => {
 };
 function tab(name, focus = false) {
   w.tab = name;
+  if (name !== 'physical') { document.getElementById('model-stage').classList.remove('expanded'); document.getElementById('collapse-model').hidden = true; document.getElementById('expand-model').setAttribute('aria-pressed','false'); }
   for (const button of document.querySelectorAll('[role=tab]')) {
     const selected = button.dataset.tab === name; button.setAttribute('aria-selected',String(selected)); button.tabIndex = selected ? 0 : -1;
     document.getElementById(button.dataset.tab).hidden = !selected; if (selected && focus) button.focus();
@@ -139,6 +140,19 @@ document.getElementById('download-model').onclick = () => w.editors[w.model].dow
 document.getElementById('save-model').onclick = safely(() => w.save(w.model),'physical-status');
 document.getElementById('discard-model').onclick = () => w.editors[w.model].discard();
 document.getElementById('fit-model').onclick = () => fitModel(w);
+// Expand the diagram over the whole window; the viewers follow their container's size.
+function expandModel(on) {
+  const stage = document.getElementById('model-stage'), button = document.getElementById('expand-model');
+  stage.classList.toggle('expanded',on); button.setAttribute('aria-pressed',String(on));
+  document.getElementById('collapse-model').hidden = !on;
+  requestAnimationFrame(() => fitModel(w));
+  (on ? document.getElementById(w.model === 'bpmn' ? 'bpmn-view' : 'net-view') : button).focus();
+}
+document.getElementById('expand-model').onclick = () => expandModel(!document.getElementById('model-stage').classList.contains('expanded'));
+document.getElementById('collapse-model').onclick = () => expandModel(false);
+document.addEventListener('keydown',event => {
+  if (event.key === 'Escape' && document.getElementById('model-stage').classList.contains('expanded') && !document.querySelector('dialog[open],.menu[open]')) { event.preventDefault(); expandModel(false); }
+});
 document.getElementById('retry-model').onclick = () => renderModel(w,true);
 document.getElementById('property-bound').oninput = () => { w.changed(); w.onRender(); };
 document.getElementById('compliance-bound').oninput = () => w.changed();

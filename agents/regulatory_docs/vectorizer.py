@@ -33,18 +33,18 @@ class VectorizationResult(BaseModel):
     cluster: str
     collection: str
     chunks: int
-    points_upserted: int
+    points_upserted: int            # 0 when the vectors were not uploaded
+    uploaded: bool = True
 
 
-def vectorize_document(
+def embed_document(
     document: Document,
     profile: VectorizationProfile,
     *,
-    profile_name: str,
     embedder: Embedder,
-    store: VectorStore,
     title: str | None = None,
-) -> VectorizationResult:
+) -> list[dict]:
+    """Chunk and embed ``document``: one point (id, vector, payload) per chunk. Stores nothing."""
     chunks = SemanticChunker(max_chars=profile.chunking.max_chars).chunk(document)
     if not chunks:
         raise ValueError("Document produced no chunks to vectorize.")
@@ -54,18 +54,7 @@ def vectorize_document(
         raise RuntimeError(
             f"Embedder returned {len(vectors)} vectors for {len(chunks)} chunks."
         )
-    dimension = len(vectors[0]) if vectors else profile.embedding.dimension
-
-    store.ensure_collection(
-        dimension=dimension,
-        distance=profile.qdrant.distance,
-        recreate=profile.qdrant.recreate_collection,
-    )
-    # Point ids are stable per (doc_id, chunk_id), but a changed chunking (max_chars, chunker
-    # version) yields a different chunk set: drop the document's old chunks before writing.
-    store.delete_document(document.id)
-
-    points = [
+    return [
         {
             "id": str(uuid.uuid5(_POINT_NS, f"{document.id}:{chunk.id}")),
             "vector": vector,
@@ -83,16 +72,49 @@ def vectorize_document(
         }
         for chunk, vector in zip(chunks, vectors, strict=True)
     ]
-    upserted = store.upsert(points)
 
+
+def upload_points(doc_id: str, points: list[dict], profile: VectorizationProfile, store: VectorStore) -> int:
+    """Make ``points`` the vectors of ``doc_id`` in the profile's collection; returns how many."""
+    store.ensure_collection(
+        dimension=len(points[0]["vector"]),
+        distance=profile.qdrant.distance,
+        recreate=profile.qdrant.recreate_collection,
+    )
+    # Point ids are stable per (doc_id, chunk_id), but a changed chunking (max_chars, chunker
+    # version) yields a different chunk set: drop the document's old chunks before writing.
+    store.delete_document(doc_id)
+    return store.upsert(points)
+
+
+def describe_vectorization(
+    doc_id: str, points: list[dict], profile: VectorizationProfile, *, profile_name: str, upserted: int | None
+) -> VectorizationResult:
+    """The result to report; ``upserted`` is None when the points were not uploaded."""
     return VectorizationResult(
-        doc_id=document.id,
+        doc_id=doc_id,
         profile=profile_name,
         embedding_provider=profile.embedding.provider,
         embedding_model=profile.embedding.model,
-        dimension=dimension,
+        dimension=len(points[0]["vector"]),
         cluster=profile.qdrant.cluster,
         collection=profile.qdrant.collection,
-        chunks=len(chunks),
-        points_upserted=upserted,
+        chunks=len(points),
+        points_upserted=upserted or 0,
+        uploaded=upserted is not None,
     )
+
+
+def vectorize_document(
+    document: Document,
+    profile: VectorizationProfile,
+    *,
+    profile_name: str,
+    embedder: Embedder,
+    store: VectorStore,
+    title: str | None = None,
+) -> VectorizationResult:
+    """Embed ``document`` and upload the vectors in one go."""
+    points = embed_document(document, profile, embedder=embedder, title=title)
+    upserted = upload_points(document.id, points, profile, store)
+    return describe_vectorization(document.id, points, profile, profile_name=profile_name, upserted=upserted)

@@ -1,15 +1,19 @@
 """The regulatory-docs agent handler.
 
-Serves three intents behind the shared agent contract:
+Serves these intents behind the shared agent contract:
 
 * ``upload_document``   — register a regulatory document (raw text or a file path) in the library;
 * ``find_documents``    — list/search the library and surface vectorization options from config;
 * ``vectorize_document``— chunk + embed a *selected* document and upsert it into a Qdrant cluster,
-  using a vectorization profile from ``config/vectorization.json``;
+  using a vectorization profile from ``config/vectorization.json``; with ``upload: false`` the
+  vectors are only saved in the library;
+* ``upload_vectors``    — upload vectors saved in the library to Qdrant;
 * ``list_vectorized``   — list the documents actually stored in the profiles' Qdrant collections
   (Qdrant is the source of truth, so this includes documents absent from the local library);
 * ``search_vectors``    — semantic search: embed a query with a profile's model and return the
-  nearest chunks from that profile's collection.
+  nearest chunks from that profile's collection;
+* ``delete_document``   — remove a document from the library and its vectors from Qdrant;
+* ``document_vectors``  — count the vectors each Qdrant collection holds for a document.
 
 Embedding/Qdrant wiring is injected (``embedder_factory`` / ``store_factory``) so the agent is
 testable with a deterministic embedder and an in-memory store, and so provider/cluster choices
@@ -22,11 +26,11 @@ from typing import Callable
 from agents.contract import AgentHandler, AgentManifest, AgentRequest, AgentResult, Capability
 from agents.contract.models import JobStatus
 
-from .config import EmbeddingConfig, QdrantConfig, VectorizationConfig
+from .config import EmbeddingConfig, QdrantConfig, VectorizationConfig, VectorizationProfile
 from .embeddings import Embedder, build_embedder
-from .library import DocumentLibrary, default_library_root
+from .library import DocumentLibrary, DocumentRecord, default_library_root
 from .qdrant_store import VectorStore, build_store
-from .vectorizer import vectorize_document
+from .vectorizer import VectorizationResult, describe_vectorization, embed_document, upload_points
 
 AGENT_NAME = "regulatory_docs"
 UPLOAD_DOCUMENT = "upload_document"
@@ -34,10 +38,18 @@ FIND_DOCUMENTS = "find_documents"
 VECTORIZE_DOCUMENT = "vectorize_document"
 LIST_VECTORIZED = "list_vectorized"
 SEARCH_VECTORS = "search_vectors"
-INTENTS = (UPLOAD_DOCUMENT, FIND_DOCUMENTS, VECTORIZE_DOCUMENT, LIST_VECTORIZED, SEARCH_VECTORS)
+DELETE_DOCUMENT = "delete_document"
+DOCUMENT_VECTORS = "document_vectors"
+UPLOAD_VECTORS = "upload_vectors"
+INTENTS = (UPLOAD_DOCUMENT, FIND_DOCUMENTS, VECTORIZE_DOCUMENT, LIST_VECTORIZED, SEARCH_VECTORS, DELETE_DOCUMENT,
+           DOCUMENT_VECTORS, UPLOAD_VECTORS)
 
 EmbedderFactory = Callable[[EmbeddingConfig], Embedder]
 StoreFactory = Callable[[QdrantConfig], VectorStore]
+
+
+def _target_name(target: dict) -> str:
+    return f"{target['cluster']}/{target['collection']}"
 
 
 class RegulatoryDocsHandler(AgentHandler):
@@ -60,6 +72,8 @@ class RegulatoryDocsHandler(AgentHandler):
 
     # ---- contract ------------------------------------------------------------
     def manifest(self) -> AgentManifest:
+        # DELETE_DOCUMENT is deliberately not advertised: the coordinator's LLM router offers every
+        # manifest capability to chat, where nothing asks for confirmation before deleting.
         return AgentManifest(
             name=AGENT_NAME,
             version="0.1.0",
@@ -96,6 +110,7 @@ class RegulatoryDocsHandler(AgentHandler):
                         "properties": {
                             "doc_id": {"type": "string"},
                             "profile": {"type": "string"},
+                            "upload": {"type": "boolean", "default": True},
                         },
                         "required": ["doc_id"],
                     },
@@ -136,6 +151,12 @@ class RegulatoryDocsHandler(AgentHandler):
                 return self._list_vectorized(request)
             if request.intent == SEARCH_VECTORS:
                 return self._search(request)
+            if request.intent == DELETE_DOCUMENT:
+                return self._delete(request)
+            if request.intent == DOCUMENT_VECTORS:
+                return self._document_vectors(request)
+            if request.intent == UPLOAD_VECTORS:
+                return self._upload_vectors(request)
         except Exception as exc:  # surface library/embedding/Qdrant failures uniformly
             return self._fail(request.intent, f"{type(exc).__name__}: {exc}")
         return self._fail(
@@ -190,17 +211,49 @@ class RegulatoryDocsHandler(AgentHandler):
         profile_name = request.payload.get("profile") or self._cfg().default_profile
         profile = self._cfg().profile(profile_name)
 
-        embedder = self._embedder(profile.embedding)
-        store = self._store(profile.qdrant)
-        result = vectorize_document(
-            document,
-            profile,
-            profile_name=profile_name,
-            embedder=embedder,
-            store=store,
-            title=library.get(doc_id).title,
+        points = embed_document(
+            document, profile, embedder=self._embedder(profile.embedding), title=library.get(doc_id).title
         )
-        record = library.record_vectorization(
+        # Saved first in either case, so a failed upload can be retried without embedding again.
+        record = library.save_vectors(
+            doc_id,
+            profile_name,
+            {
+                "provider": profile.embedding.provider,
+                "embedding_model": profile.embedding.model,
+                "cluster": profile.qdrant.cluster,
+                "collection": profile.qdrant.collection,
+            },
+            points,
+        )
+        if request.payload.get("upload", True):
+            return self._push(request.intent, doc_id, profile_name, profile, points)
+        result = describe_vectorization(doc_id, points, profile, profile_name=profile_name, upserted=None)
+        return self._vectorized(request.intent, result, record)
+
+    def _upload_vectors(self, request: AgentRequest) -> AgentResult:
+        doc_id = (request.payload.get("doc_id") or "").strip()
+        profile_name = request.payload.get("profile") or self._cfg().default_profile
+        profile = self._cfg().profile(profile_name)
+        info, points = self._lib().load_vectors(doc_id, profile_name)  # KeyError -> failure
+        embedding = profile.embedding
+        if (info.get("provider"), info.get("embedding_model")) != (embedding.provider, embedding.model):
+            return self._fail(request.intent, f"The saved vectors were made with {info.get('embedding_model')}, but "
+                              f"profile {profile_name!r} now uses {embedding.model}. Vectorize the document again.")
+        return self._push(request.intent, doc_id, profile_name, profile, points)
+
+    def _push(
+        self, intent: str, doc_id: str, profile_name: str, profile: VectorizationProfile, points: list[dict]
+    ) -> AgentResult:
+        """Upload saved vectors to Qdrant; the local copy goes once they are stored there."""
+        library = self._lib()
+        try:
+            upserted = upload_points(doc_id, points, profile, self._store(profile.qdrant))
+        except Exception as exc:  # noqa: BLE001 - say what did succeed
+            return self._fail(intent, f"The vectors were saved in the library but not uploaded to Qdrant "
+                              f"({type(exc).__name__}: {exc}).")
+        result = describe_vectorization(doc_id, points, profile, profile_name=profile_name, upserted=upserted)
+        library.record_vectorization(
             doc_id,
             {
                 "profile": profile_name,
@@ -211,12 +264,16 @@ class RegulatoryDocsHandler(AgentHandler):
                 "embedding_model": result.embedding_model,
             },
         )
+        return self._vectorized(intent, result, library.discard_vectors(doc_id, profile_name))
+
+    @staticmethod
+    def _vectorized(intent: str, result: VectorizationResult, record: DocumentRecord) -> AgentResult:
         return AgentResult(
             agent=AGENT_NAME,
-            intent=request.intent,
+            intent=intent,
             status=JobStatus.succeeded,
             output={"vectorization": result.model_dump(), "document": record.model_dump()},
-            artifacts_ref=doc_id,
+            artifacts_ref=result.doc_id,
         )
 
     def _list_vectorized(self, request: AgentRequest) -> AgentResult:
@@ -290,7 +347,82 @@ class RegulatoryDocsHandler(AgentHandler):
             },
         )
 
+    def _delete(self, request: AgentRequest) -> AgentResult:
+        doc_id = (request.payload.get("doc_id") or "").strip()
+        if not doc_id:
+            return self._fail(request.intent, "payload.doc_id is required.")
+        library = self._lib()
+        library.get(doc_id)  # KeyError -> handled as failure
+        targets = self._vector_targets(doc_id)
+
+        # A collection known to hold this document must be reachable; otherwise its vectors would be
+        # orphaned. Check them all before deleting anything. The document itself goes last, so a
+        # failure part-way leaves it in the library and the delete can be repeated.
+        unchecked = [t for t in targets if t["error"]]
+        known = [t for t in unchecked if t["recorded"]]
+        if known:
+            return self._fail(request.intent, "Nothing was deleted, because the document's vectors could "
+                              "not be reached: " + "; ".join(f"{_target_name(t)} ({t['error']})" for t in known))
+        for target in targets:
+            if target["vectors"]:
+                self._store(target["qdrant"]).delete_document(doc_id)
+        record = library.delete(doc_id)
+        return AgentResult(
+            agent=AGENT_NAME,
+            intent=request.intent,
+            status=JobStatus.succeeded,
+            output={
+                "document": record.model_dump(),
+                "vectors_deleted": sum(t["vectors"] for t in targets),
+                "unchecked": [_target_name(t) for t in unchecked],
+            },
+        )
+
+    def _document_vectors(self, request: AgentRequest) -> AgentResult:
+        doc_id = (request.payload.get("doc_id") or "").strip()
+        targets = self._vector_targets(doc_id)  # KeyError -> handled as failure
+        return AgentResult(
+            agent=AGENT_NAME,
+            intent=request.intent,
+            status=JobStatus.succeeded,
+            output={
+                "doc_id": doc_id,
+                "vectors": sum(t["vectors"] for t in targets),
+                "collections": [{k: v for k, v in t.items() if k != "qdrant"} for t in targets],
+            },
+        )
+
     # ---- helpers -------------------------------------------------------------
+    def _vector_targets(self, doc_id: str) -> list[dict]:
+        """How many vectors of ``doc_id`` each collection holds, as counted in Qdrant.
+
+        Covers every profile's collection plus those the document was recorded in (``recorded``),
+        which may no longer have a profile. An unreadable collection reports an ``error``.
+        """
+        recorded = {
+            (v.get("cluster") or "main", v["collection"])
+            for v in self._lib().get(doc_id).vectorizations if v.get("collection")
+        }
+        configs: dict[tuple[str, str], QdrantConfig] = {}
+        for name in self._cfg().profile_names():
+            qdrant = self._cfg().profile(name).qdrant
+            configs.setdefault((qdrant.cluster, qdrant.collection), qdrant)
+        for cluster, collection in sorted(recorded):
+            configs.setdefault((cluster, collection), QdrantConfig(cluster=cluster, collection=collection))
+
+        targets = []
+        for key, qdrant in configs.items():
+            target = {"cluster": key[0], "collection": key[1], "recorded": key in recorded,
+                      "vectors": 0, "error": None, "qdrant": qdrant}
+            try:
+                target["vectors"] = sum(
+                    d["chunks"] for d in self._store(qdrant).list_documents() if d["doc_id"] == doc_id
+                )
+            except Exception as exc:  # noqa: BLE001 - surface per-collection failures
+                target["error"] = f"{type(exc).__name__}: {exc}"
+            targets.append(target)
+        return targets
+
     def _lib(self) -> DocumentLibrary:
         if self._library is None:
             self._library = DocumentLibrary(default_library_root())
