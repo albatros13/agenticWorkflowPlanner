@@ -31,7 +31,7 @@ from pydantic import ValidationError
 
 from agents.contract import AgentHandler, AgentManifest, AgentRequest, AgentResult, Capability
 from agents.contract.models import JobStatus
-from agents.runs import is_run_id, new_run_id, read_json, runs_root
+from agents.runs import delete_run, is_run_id, new_run_id, read_json, runs_root
 
 from .client import EflintVerifierClient, VerifierError
 from .config import VerifierSettings
@@ -340,6 +340,10 @@ class EflintVerifierHandler(AgentHandler):
         report = json.loads((run / "report.json").read_text(encoding="utf-8"))
         request = read_json(run / "request.json") or {}
         return {"run_id": run_id, "report": report, "request": request}
+
+    def delete_run(self, run_id: str) -> None:
+        """Delete a recorded verification (KeyError when there is none). Not an intent: chat must not reach it."""
+        delete_run(self._runs(), run_id, "report.json")
 
 
 def _property(r: dict) -> PropertyResult:

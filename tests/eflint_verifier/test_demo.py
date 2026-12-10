@@ -57,6 +57,15 @@ def test_invalid_payload_is_a_failed_result_not_a_crash(client):
     assert not res["ok"] and "normative and qualification" in res["error"]
 
 
+def test_delete_a_run(client):
+    c = client(FakeService(CE))
+    gone, kept = (c.post("/api/verify", json=PAYLOAD).json()["run_id"] for _ in range(2))
+    assert c.delete(f"/api/runs/{gone}").json() == {"deleted": gone}
+    assert [r["run_id"] for r in c.get("/api/runs").json()["runs"]] == [kept]
+    assert c.delete(f"/api/runs/{gone}").status_code == 404
+    assert c.delete("/api/runs/..%2Fsecret").status_code in (404, 405)  # never reaches the handler
+
+
 def test_bad_run_ids(client):
     c = client()
     assert c.get("/api/runs/nope").status_code == 404

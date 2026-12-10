@@ -4,55 +4,23 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>eFLINT verifier — process vs. norms</title>
+<link rel="stylesheet" href="/demo-ui/demo-ui.css" />
 <style>
-  :root { --bg:#0f172a; --panel:#fff; --muted:#64748b; --line:#e2e8f0; --accent:#2563eb; --ok:#16a34a; --bad:#dc2626; --warn:#92400e; }
-  * { box-sizing:border-box; }
-  body { margin:0; font:14px/1.5 system-ui,Segoe UI,Roboto,sans-serif; color:#0f172a; background:#f1f5f9; }
-  header { background:var(--bg); color:#fff; padding:14px 20px; display:flex; justify-content:space-between; align-items:center; gap:16px; }
-  header h1 { margin:0; font-size:18px; font-weight:600; }
-  header p { margin:2px 0 0; color:#94a3b8; font-size:12px; }
-  .wrap { display:grid; grid-template-columns:minmax(380px,560px) 1fr; gap:16px; padding:16px; align-items:start; }
-  .col { display:flex; flex-direction:column; gap:16px; min-width:0; }
-  .card { background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:14px; }
-  .card h2 { margin:0 0 8px; font-size:13px; text-transform:uppercase; letter-spacing:.04em; color:var(--muted); display:flex; justify-content:space-between; align-items:center; gap:8px; }
-  .card h2 .opt { text-transform:none; letter-spacing:0; font-weight:500; font-size:11.5px; }
-  textarea { width:100%; height:140px; resize:vertical; border:1px solid var(--line); border-radius:8px; padding:8px 10px; font:12.5px/1.45 ui-monospace,Menlo,Consolas,monospace; }
+  :root { --sidebar:minmax(380px,560px); }
+  header { display:flex; justify-content:space-between; align-items:center; gap:16px; }
+  .card h2 .opt { text-transform:none; letter-spacing:0; font-weight:500; font-size:12px; }
+  textarea { height:140px; }
   textarea.tall { height:200px; }
-  input[type=number], select { border:1px solid var(--line); border-radius:8px; padding:7px 8px; background:#fff; font:13px system-ui,sans-serif; }
-  .row { display:flex; gap:8px; align-items:center; margin:8px 0; flex-wrap:wrap; }
-  .row select.grow { flex:1; min-width:0; }
-  button { border:0; border-radius:8px; padding:8px 13px; font-weight:600; cursor:pointer; font-size:13px; }
-  .primary { background:var(--accent); color:#fff; }
-  .primary:disabled { opacity:.5; cursor:default; }
-  .ghost { background:#eef2ff; color:var(--accent); }
-  .small { padding:4px 10px; font-size:12px; }
-  label.file { background:#f8fafc; border:1px dashed #cbd5e1; border-radius:8px; padding:6px 10px; cursor:pointer; color:var(--muted); font-size:12.5px; white-space:nowrap; }
-  .muted { color:var(--muted); }
-  .hint { color:var(--muted); font-size:11.5px; margin:4px 0 0; }
-  .err { background:#fef2f2; border:1px solid #fecaca; color:#991b1b; padding:10px; border-radius:8px; white-space:pre-wrap; margin:8px 0; }
-  .pill { display:inline-block; padding:3px 10px; border-radius:999px; font-size:12px; font-weight:600; }
-  .p-ok { background:#dcfce7; color:var(--ok); } .p-bad { background:#fee2e2; color:var(--bad); }
-  .p-warn { background:#fef3c7; color:var(--warn); } .p-info { background:#e0e7ff; color:#3730a3; }
-  .badges { display:flex; gap:8px; flex-wrap:wrap; margin-bottom:10px; }
-  table { width:100%; border-collapse:collapse; font-size:12.5px; }
-  th, td { text-align:left; padding:6px 8px; border-bottom:1px solid var(--line); vertical-align:top; }
-  th { color:var(--muted); font-weight:600; }
-  .chips { display:flex; gap:6px; flex-wrap:wrap; }
-  .chip { background:#f1f5f9; border:1px solid var(--line); border-radius:6px; padding:1px 7px; font:12px ui-monospace,Menlo,monospace; }
-  .witness { font:12px ui-monospace,Menlo,monospace; }
-  pre { background:#0f172a; color:#e2e8f0; padding:12px; border-radius:8px; overflow:auto; font:12px/1.5 ui-monospace,Menlo,Consolas,monospace; max-height:340px; margin:6px 0; }
-  details summary { cursor:pointer; font-weight:600; color:var(--muted); margin:8px 0 4px; }
-  .runs { max-height:460px; overflow:auto; }
-  .run { border:1px solid var(--line); border-radius:8px; padding:8px 10px; margin-bottom:6px; cursor:pointer; }
-  .run:hover { border-color:#bfdbfe; }
-  .run.sel { border-color:var(--accent); box-shadow:0 0 0 2px #dbeafe; }
-  .run .t { font-weight:600; font-size:13px; }
-  .run .m { color:var(--muted); font-size:11.5px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .row { margin:8px 0; }
+  .row select.grow { flex:1; }
+  .chip { border-radius:6px; font-family:var(--mono); }
+  .witness { font:12px var(--mono); }
+  details summary { margin:8px 0 4px; }
+  .items { max-height:460px; }
+  .run .meta { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   .checks label { margin-right:12px; font-size:13px; }
-  .spinner { display:inline-block; width:14px; height:14px; border:2px solid var(--accent); border-top-color:transparent; border-radius:50%; animation:spin .8s linear infinite; vertical-align:-2px; }
-  @keyframes spin { to { transform:rotate(360deg);} }
-  @media(max-width:1000px){ .wrap{ grid-template-columns:1fr; } }
 </style>
+<script src="/demo-ui/demo-ui.js"></script>
 </head>
 <body>
 <header>
@@ -60,7 +28,7 @@
     <h1>eFLINT verifier</h1>
     <p>Check a process (Petri net) against an eFLINT normative specification, linked by qualification rules, with the eFLINT model-checking service.</p>
   </div>
-  <span class="pill p-info" id="svc">checking service…</span>
+  <span class="badge info" id="svc">checking service…</span>
 </header>
 
 <div class="wrap">
@@ -70,8 +38,8 @@
       <h2>1 · Process model (Petri net) <span class="opt">required · PNML or .pn</span></h2>
       <div class="row">
         <select id="netSel" class="grow"><option value="">— nets from petri_net_generator storage —</option></select>
-        <button class="ghost small" id="netLoad" type="button">Load</button>
-        <label class="file">Upload<input type="file" data-target="physical" accept=".pnml,.pn,.xml,.txt" hidden /></label>
+        <button class="secondary small" id="netLoad" type="button">Load</button>
+        <label class="file small">Upload<input type="file" data-target="physical" accept=".pnml,.pn,.xml,.txt" hidden /></label>
       </div>
       <textarea id="physical" class="tall" placeholder="Paste PNML (<pnml>…) or the .pn text format, e.g.&#10;place ready = 1&#10;transition begin: ready -> active"></textarea>
       <p class="hint">PNML is normalised for the service (profile, final marking dropped, names turned into slugs); renames are listed in the result.</p>
@@ -81,22 +49,22 @@
       <h2>2 · Norms (eFLINT) <span class="opt">optional, with 3</span></h2>
       <div class="row">
         <select id="specSel" class="grow"><option value="">— specifications from text_to_eflint storage —</option></select>
-        <button class="ghost small" id="specLoad" type="button">Load</button>
-        <label class="file">Upload<input type="file" data-target="normative" accept=".eflint,.txt" hidden /></label>
+        <button class="secondary small" id="specLoad" type="button">Load</button>
+        <label class="file small">Upload<input type="file" data-target="normative" accept=".eflint,.txt" hidden /></label>
       </div>
       <textarea id="normative" placeholder="eFLINT specification (facts, acts, duties, events). Use a self-contained file — #require is not resolved here."></textarea>
     </div>
 
     <div class="card">
       <h2>3 · Qualification rules <span class="opt">required with 2</span></h2>
-      <div class="row"><label class="file">Upload<input type="file" data-target="qualification" accept=".txt,.qual,.ql" hidden /></label>
+      <div class="row"><label class="file small">Upload<input type="file" data-target="qualification" accept=".txt,.qual,.ql" hidden /></label>
         <span class="hint" id="transHint"></span></div>
       <textarea id="qualification" placeholder="Map process transitions/markings to eFLINT acts and facts, e.g.&#10;Sequence&#10;    begin, finish&#10;Qualify as&#10;    register."></textarea>
     </div>
 
     <div class="card">
       <h2>4 · Analysis <span class="opt">optional</span></h2>
-      <div class="row"><label class="file">Upload<input type="file" data-target="analysis" accept=".txt,.analysis" hidden /></label></div>
+      <div class="row"><label class="file small">Upload<input type="file" data-target="analysis" accept=".txt,.analysis" hidden /></label></div>
       <textarea id="analysis" placeholder="Properties to check, e.g.&#10;Property never-finish Where Globally (Not (Tokens done = 1)).&#10;&#10;Leave empty to check compliance (no norm violation) over all process transitions."></textarea>
       <details>
         <summary>Scenario (for the explore operation)</summary>
@@ -130,10 +98,10 @@
       </div>
       <div class="row">
         <button class="primary" id="verify" type="button">Verify</button>
-        <button class="ghost" id="sample" type="button">Load sample</button>
-        <button class="ghost" id="clear" type="button">Clear</button>
-        <span class="muted" id="status"></span>
+        <button class="secondary" id="sample" type="button">Load sample</button>
+        <button class="secondary" id="clear" type="button">Clear</button>
       </div>
+      <div id="status"></div>
     </div>
   </div>
 
@@ -144,15 +112,16 @@
       <div id="result" class="muted">Provide the inputs and click <b>Verify</b>, or open a stored run below.</div>
     </div>
     <div class="card">
-      <h2>Stored verification runs <button class="ghost small" id="runsRefresh" type="button">Refresh</button></h2>
-      <div class="runs" id="runs"><p class="muted">Loading…</p></div>
+      <h2>Stored verification runs <button class="secondary small" id="runsRefresh" type="button">Refresh</button></h2>
+      <div class="items" id="runs"><p class="muted">Loading…</p></div>
     </div>
   </div>
 </div>
 
 <script>
 const $ = (s) => document.querySelector(s);
-const esc = (v) => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const { esc } = DemoUI;
+const say = (message, kind) => DemoUI.notify('#status', message, kind);
 let selectedRun = null;
 let lastRequest = null;  // service request of the opened stored run (for "restore inputs")
 
@@ -167,17 +136,17 @@ async function api(path, opts) {
 async function checkService() {
   try {
     const h = await api('/api/health');
-    $('#svc').className = 'pill ' + (h.service_reachable ? 'p-ok' : 'p-bad');
+    $('#svc').className = 'badge ' + (h.service_reachable ? 'ok' : 'bad');
     $('#svc').textContent = (h.service_reachable ? '● service up · ' : '● service unreachable · ') + h.service_url;
     $('#svc').title = h.detail || '';
-  } catch (e) { $('#svc').className = 'pill p-bad'; $('#svc').textContent = 'demo API error'; }
+  } catch (e) { $('#svc').className = 'badge bad'; $('#svc').textContent = 'demo API error'; }
 }
 
 // ---- inputs: uploads + other agents' storage -------------------------------------------------
 document.querySelectorAll('input[type=file][data-target]').forEach(inp => inp.onchange = (ev) => {
   const f = ev.target.files[0]; if (!f) return;
   const r = new FileReader();
-  r.onload = () => { $('#' + inp.dataset.target).value = r.result; $('#status').textContent = `Loaded ${f.name}`; if (inp.dataset.target === 'physical') showTransitions(); };
+  r.onload = () => { $('#' + inp.dataset.target).value = r.result; say(`Loaded ${f.name}`, 'success'); if (inp.dataset.target === 'physical') showTransitions(); };
   r.readAsText(f);
   ev.target.value = '';
 });
@@ -196,13 +165,13 @@ async function loadSources() {
 }
 $('#netLoad').onclick = async () => {
   const ref = $('#netSel').value; if (!ref) return;
-  try { $('#physical').value = (await api('/api/sources/nets/' + encodeURIComponent(ref))).source; $('#status').textContent = `Loaded net ${ref}`; showTransitions(); }
-  catch (e) { $('#status').textContent = e.message; }
+  try { $('#physical').value = (await api('/api/sources/nets/' + encodeURIComponent(ref))).source; say(`Loaded net ${ref}`, 'success'); showTransitions(); }
+  catch (e) { say(e, 'error'); }
 };
 $('#specLoad').onclick = async () => {
   const id = $('#specSel').value; if (!id) return;
-  try { $('#normative').value = (await api('/api/sources/eflint/' + encodeURIComponent(id))).source; $('#status').textContent = `Loaded eFLINT spec ${id}`; }
-  catch (e) { $('#status').textContent = e.message; }
+  try { $('#normative').value = (await api('/api/sources/eflint/' + encodeURIComponent(id))).source; say(`Loaded eFLINT spec ${id}`, 'success'); }
+  catch (e) { say(e, 'error'); }
 };
 
 // Transition names help when writing qualification rules (best effort, client-side).
@@ -245,51 +214,50 @@ function buildPayload() {
 }
 
 $('#verify').onclick = async () => {
-  if (!$('#physical').value.trim()) { $('#status').textContent = 'A process model (step 1) is required.'; return; }
+  if (!$('#physical').value.trim()) { say('A process model (step 1) is required.', 'warning'); return; }
   if (!!$('#normative').value.trim() !== !!$('#qualification').value.trim()) {
-    $('#status').textContent = 'Norms (2) and qualification rules (3) must be supplied together.'; return;
+    say('Norms (2) and qualification rules (3) must be supplied together.', 'warning'); return;
   }
   $('#verify').disabled = true;
-  $('#status').innerHTML = '<span class="spinner"></span> Verifying…';
+  say('Verifying…', 'busy');
   try {
     const data = await api('/api/verify', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(buildPayload()) });
     renderResult(data.output || {}, data.ok ? null : data.error);
-    $('#status').textContent = data.ok ? `Done · run ${data.run_id}` : 'Verification failed.';
+    say(data.ok ? `Done · run ${data.run_id}` : `Verification failed: ${data.error}`, data.ok ? 'success' : 'error');
     selectedRun = data.run_id; lastRequest = null;
     loadRuns();
   } catch (e) {
-    $('#result').innerHTML = `<div class="err">${esc(e.message)}</div>`;
-    $('#status').textContent = 'Failed.';
+    say(`Verification failed: ${e.message}`, 'error');
   } finally { $('#verify').disabled = false; }
 };
 
 const OUTCOME = {
-  no_counterexample_within_bound: ['holds within bound', 'p-ok'],
-  counterexample: ['violated — counterexample', 'p-bad'],
-  plan_found: ['plan found', 'p-ok'],
-  no_plan_within_bound: ['no plan within bound', 'p-bad'],
-  infeasible_configuration: ['infeasible configuration', 'p-warn'],
-  inconclusive: ['inconclusive', 'p-warn'],
-  execution: ['executed', 'p-info'],
+  no_counterexample_within_bound: ['holds within bound', 'ok'],
+  counterexample: ['violated — counterexample', 'bad'],
+  plan_found: ['plan found', 'ok'],
+  no_plan_within_bound: ['no plan within bound', 'bad'],
+  infeasible_configuration: ['infeasible configuration', 'warn'],
+  inconclusive: ['inconclusive', 'warn'],
+  execution: ['executed', 'info'],
 };
 
 function renderResult(o, error, extraHtml = '') {
   const verdict = error ? 'error' : o.verdict;
-  const cls = { passed: 'p-ok', failed: 'p-bad', inconclusive: 'p-warn', error: 'p-bad' }[verdict] || 'p-info';
-  let html = `<div class="badges"><span class="pill ${cls}">${esc(verdict || '?')}</span>` +
-    (o.operation ? `<span class="pill p-info">${esc(o.operation)}</span>` : '') +
-    (o.run_id ? `<span class="pill p-info">run ${esc(o.run_id)}</span>` : '') +
-    (o.elapsed_s != null ? `<span class="pill p-info">${Number(o.elapsed_s).toFixed(2)} s</span>` : '') + `</div>`;
-  if (error) html += `<div class="err">${esc(error)}</div>`;
+  const cls = { passed: 'ok', failed: 'bad', inconclusive: 'warn', error: 'bad' }[verdict] || 'info';
+  let html = `<div class="badges"><span class="badge ${cls}">${esc(verdict || '?')}</span>` +
+    (o.operation ? `<span class="badge info">${esc(o.operation)}</span>` : '') +
+    (o.run_id ? `<span class="badge info">run ${esc(o.run_id)}</span>` : '') +
+    (o.elapsed_s != null ? `<span class="badge info">${Number(o.elapsed_s).toFixed(2)} s</span>` : '') + `</div>`;
+  if (error) html += DemoUI.notice(error, 'error');
   if (o.summary) html += `<p>${esc(o.summary)}</p>`;
   html += extraHtml;
 
   const props = o.properties || [];
   if (props.length) {
     html += `<table><tr><th>property</th><th>outcome</th><th>bound</th><th>witness (first trace)</th></tr>${props.map(p => {
-      const [txt, c] = OUTCOME[p.outcome] || [p.outcome, 'p-info'];
+      const [txt, c] = OUTCOME[p.outcome] || [p.outcome, 'info'];
       const w = (p.witness || []).map(step => step.join(', ') || '∅').join(' → ');
-      return `<tr><td><b>${esc(p.id)}</b></td><td><span class="pill ${c}">${esc(txt)}</span></td><td>${p.bound ?? ''}</td><td class="witness">${esc(w)}</td></tr>`;
+      return `<tr><td><b>${esc(p.id)}</b></td><td><span class="badge ${c}">${esc(txt)}</span></td><td>${p.bound ?? ''}</td><td class="witness">${esc(w)}</td></tr>`;
     }).join('')}</table>`;
   }
   if ((o.physical_transitions || []).length)
@@ -304,6 +272,7 @@ function renderResult(o, error, extraHtml = '') {
   if (o.raw_result)
     html += `<details><summary>Raw service result</summary><pre>${esc(JSON.stringify(o.raw_result, null, 2))}</pre></details>`;
   if (o.service_url) html += `<p class="hint">service ${esc(o.service_url)}${o.job_id ? ' · job ' + esc(o.job_id) : ''}</p>`;
+  $('#result').className = '';  // no longer the muted placeholder
   $('#result').innerHTML = html;
   const rb = $('#restore'); if (rb) rb.onclick = restoreInputs;
 }
@@ -314,13 +283,33 @@ async function loadRuns() {
     const data = await api('/api/runs');
     if (!data.runs.length) { $('#runs').innerHTML = '<p class="muted">No recorded verifications yet.</p>'; return; }
     $('#runs').innerHTML = data.runs.map(r => {
-      const cls = { passed: 'p-ok', failed: 'p-bad', inconclusive: 'p-warn', error: 'p-bad' }[r.verdict] || 'p-info';
-      return `<div class="run ${r.run_id === selectedRun ? 'sel' : ''}" data-id="${esc(r.run_id)}">
-        <div class="t"><span class="pill ${cls}">${esc(r.verdict || '?')}</span> ${esc(r.operation)} <span class="muted" style="font-weight:400">· ${esc((r.created_at || '').replace('T', ' ').slice(0, 16))} · ${esc(r.run_id)}</span></div>
-        <div class="m" title="${esc(r.summary)}">${esc(r.summary)}</div></div>`;
+      const cls = { passed: 'ok', failed: 'bad', inconclusive: 'warn', error: 'bad' }[r.verdict] || 'info';
+      return `<div class="item run ${r.run_id === selectedRun ? 'sel' : ''}" data-id="${esc(r.run_id)}">
+        ${DemoUI.trashButton(`run ${r.run_id}`)}
+        <div class="name"><span class="badge ${cls}">${esc(r.verdict || '?')}</span> ${esc(r.operation)} <span class="muted" style="font-weight:400">· ${esc((r.created_at || '').replace('T', ' ').slice(0, 16))} · ${esc(r.run_id)}</span></div>
+        <div class="meta" title="${esc(r.summary)}">${esc(r.summary)}</div></div>`;
     }).join('');
-    document.querySelectorAll('#runs .run').forEach(el => el.onclick = () => openRun(el.dataset.id));
-  } catch (e) { $('#runs').innerHTML = `<div class="err">Could not list runs: ${esc(e.message)}</div>`; }
+    document.querySelectorAll('#runs .run').forEach((el, i) => {
+      el.onclick = () => openRun(el.dataset.id);
+      el.querySelector('.del').onclick = (e) => { e.stopPropagation(); removeRun(data.runs[i], e.currentTarget); };
+    });
+  } catch (e) { $('#runs').innerHTML = DemoUI.notice(`Could not list runs: ${e.message}`, 'error'); }
+}
+
+async function removeRun(run, button) {
+  const project = run.project_id ? `\n\nIt will also disappear from the verification history of project ${run.project_id}.` : '';
+  if (!confirm(`Delete the stored verification run ${run.run_id}? This cannot be undone.${project}`)) return;
+  button.disabled = true;
+  try {
+    await api('/api/runs/' + encodeURIComponent(run.run_id), { method: 'DELETE' });
+    if (run.run_id === selectedRun) {  // it is the one shown
+      selectedRun = lastRequest = null;
+      $('#result').className = 'muted';
+      $('#result').textContent = 'The run shown here was deleted.';
+    }
+    say(`Deleted run ${run.run_id}.`, 'success');
+  } catch (e) { say(`Run ${run.run_id} was not deleted: ${e.message}`, 'error'); }
+  await loadRuns();
 }
 
 async function openRun(id) {
@@ -329,12 +318,12 @@ async function openRun(id) {
     const rep = data.report || {};
     const err = rep.error ? `${rep.error.code || 'error'}: ${rep.error.message || ''}` : null;
     lastRequest = data.request && data.request.inputs ? data.request : null;
-    const restore = lastRequest ? `<div class="row"><button class="ghost small" id="restore" type="button">Restore these inputs into the form</button><span class="hint">as submitted to the service (normalised PNML)</span></div>` : '';
+    const restore = lastRequest ? `<div class="row"><button class="secondary small" id="restore" type="button">Restore these inputs into the form</button><span class="hint">as submitted to the service (normalised PNML)</span></div>` : '';
     renderResult(rep, err, restore);
     selectedRun = id;
     document.querySelectorAll('#runs .run').forEach(el => el.classList.toggle('sel', el.dataset.id === id));
-    $('#status').textContent = `Opened run ${id}`;
-  } catch (e) { $('#result').innerHTML = `<div class="err">${esc(e.message)}</div>`; }
+    say(`Opened run ${id}`, 'info');
+  } catch (e) { say(`Could not open run ${id}: ${e.message}`, 'error'); }
 }
 
 function restoreInputs() {
@@ -351,7 +340,7 @@ function restoreInputs() {
   $('#timeout').value = opt.timeout_seconds ?? '';
   $('#optAll').checked = !!opt.all; $('#verbose').checked = !!opt.verbose;
   showTransitions();
-  $('#status').textContent = `Inputs restored from run ${selectedRun}`;
+  say(`Inputs restored from run ${selectedRun}`, 'success');
 }
 
 // ---- sample / clear ----------------------------------------------------------------------------
@@ -361,12 +350,12 @@ $('#sample').onclick = async () => {
     for (const k of ['physical', 'normative', 'qualification', 'analysis']) $('#' + k).value = s[k] || '';
     $('#scenario').value = ''; $('#operation').value = 'auto'; $('#maxStates').value = s.max_states ?? '';
     showTransitions();
-    $('#status').textContent = s.description;
-  } catch (e) { $('#status').textContent = e.message; }
+    say(s.description, 'info');
+  } catch (e) { say(e, 'error'); }
 };
 $('#clear').onclick = () => {
   for (const k of ['physical', 'normative', 'qualification', 'analysis', 'scenario', 'maxStates', 'timeout']) $('#' + k).value = '';
-  $('#operation').value = 'auto'; $('#transHint').textContent = ''; $('#status').textContent = '';
+  $('#operation').value = 'auto'; $('#transHint').textContent = ''; say('');
 };
 $('#runsRefresh').onclick = () => { loadRuns(); loadSources(); checkService(); };
 

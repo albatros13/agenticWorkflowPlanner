@@ -110,6 +110,22 @@ def test_saved_nets_are_listed_viewed_and_fired_by_ref(client):
     assert client.get(f"/api/nets/{ref}/pnml").text.lstrip().startswith("<?xml")
 
 
+def test_a_saved_net_can_be_deleted(client):
+    ref, other = saved_net(), saved_net()
+    runs = PetriNetGeneratorHandler()._runs()
+    (runs / "not_a_net").mkdir()
+    (runs / "not_a_net" / "keep.txt").write_text("x")
+
+    assert client.delete(f"/api/nets/{ref}").json() == {"deleted": ref}
+    assert not (runs / ref).exists()
+    assert [n["ref"] for n in client.get("/api/nets").json()["nets"]] == [other]
+    assert client.post("/api/view", json={"ref": ref}).status_code == 404
+    assert client.delete(f"/api/nets/{ref}").status_code == 404            # already gone
+    assert client.delete("/api/nets/not_a_net").status_code == 404         # only folders holding a net
+    assert client.delete("/api/nets/bad%2E%2E").status_code == 400
+    assert (runs / "not_a_net" / "keep.txt").exists()
+
+
 def test_uploaded_pnml_and_errors(client):
     assert client.post("/api/view", json={"pnml": POSITIONED}).json()["layout"] == "pnml"
     assert client.post("/api/fire", json={"pnml": POSITIONED, "transition": "nope"}).status_code == 422

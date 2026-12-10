@@ -36,6 +36,18 @@ def test_a_stored_run_reloads_exactly_as_it_was_generated(runs):
     assert stored["saved_at"]
 
 
+def test_delete_a_run(runs):
+    gone, kept = generate()["run_id"], generate()["run_id"]
+    (runs / "incomplete").mkdir()
+    (runs.parent / "bpmn.json").write_text("{}")
+    client = TestClient(demo.app)
+    assert client.delete(f"/api/runs/{gone}").json() == {"deleted": gone}
+    assert not (runs / gone).exists() and [r["run_id"] for r in list_runs()] == [kept]
+    for bad in (gone, "incomplete", "..", "%2E%2E", "..%2Fruns"):
+        assert client.delete(f"/api/runs/{bad}").status_code in (404, 405)
+    assert (runs / kept / "bpmn.json").exists() and (runs / "incomplete").exists() and (runs.parent / "bpmn.json").exists()
+
+
 def test_list_runs_newest_first_and_only_runs_with_a_model(runs):
     first, second = generate()["run_id"], generate()["run_id"]
     (runs / "incomplete").mkdir()                       # pipeline stopped before compilation

@@ -13,6 +13,9 @@ from functools import lru_cache
 from anthropic import Anthropic
 
 REQUEST_TIMEOUT_S = 120
+# A larger answer can take longer than the timeout, so it is streamed: the timeout then limits the
+# wait for the next piece instead of the whole answer.
+STREAM_ABOVE_TOKENS = 4096
 
 
 @lru_cache(maxsize=4)
@@ -35,7 +38,7 @@ def ask_anthropic_structured(*, task, system, prompt, schema, max_tokens=4096, m
         "description": f"Return the structured result for task '{task}'.",
         "input_schema": schema,
     }
-    response = _client(api_key).messages.create(
+    request = dict(
         model=model,
         max_tokens=max_tokens,
         system=system,
@@ -44,6 +47,12 @@ def ask_anthropic_structured(*, task, system, prompt, schema, max_tokens=4096, m
         messages=[{"role": "user", "content": prompt}],
         timeout=REQUEST_TIMEOUT_S,
     )
+    messages = _client(api_key).messages
+    if max_tokens > STREAM_ABOVE_TOKENS:
+        with messages.stream(**request) as stream:
+            response = stream.get_final_message()
+    else:
+        response = messages.create(**request)
     if getattr(response, "stop_reason", None) == "max_tokens":
         # The tool input is cut off mid-JSON; returning it would surface later as a confusing
         # schema-validation error (missing required fields), so fail with the real cause.

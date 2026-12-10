@@ -7,7 +7,7 @@ Needs the external eFLINT model-checking service (``EFLINT_VERIFIER_URL``, defau
 
 * ``GET  /api/health``                — demo status + whether the external service is reachable
 * ``POST /api/verify``                — run the ``verify_eflint`` intent (payload = ``VerifyRequest``)
-* ``GET  /api/runs`` / ``/api/runs/{id}`` — recorded verifications (``storage/runs/<id>/``)
+* ``GET  /api/runs`` / ``/api/runs/{id}`` — recorded verifications (``storage/runs/<id>/``); ``DELETE`` removes one
 * ``GET  /api/sources/nets[/{ref}]``  — Petri nets saved by ``petri_net_generator`` (PNML)
 * ``GET  /api/sources/eflint[/{id}]`` — specifications saved by ``text_to_eflint``
 * ``GET  /api/sample``                — a small worked example (process, norms, rules, properties)
@@ -22,6 +22,8 @@ from pathlib import Path
 from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
+
+from demo_ui import mount_demo_ui
 
 from agents.contract import AgentRequest
 
@@ -93,6 +95,18 @@ def run(run_id: str) -> dict:
         return _handler().load_run(run_id)
     except KeyError as exc:
         raise HTTPException(404, str(exc.args[0])) from exc
+
+
+@app.delete("/api/runs/{run_id}")
+def remove_run(run_id: str) -> dict:
+    """Delete a stored run: its whole folder."""
+    try:
+        _handler().delete_run(run_id)
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc.args[0])) from exc
+    except OSError as exc:
+        raise HTTPException(status_code=500, detail=f"could not delete run {run_id!r}: {exc.strerror or exc}") from exc
+    return {"deleted": run_id}
 
 
 # --- inputs from other agents' storage -------------------------------------------------------
@@ -167,4 +181,5 @@ def index() -> FileResponse:
     return FileResponse(STATIC_DIR / "index.html", headers={"Cache-Control": "no-cache"})
 
 
+mount_demo_ui(app)
 app.mount("/", StaticFiles(directory=str(STATIC_DIR)), name="static")

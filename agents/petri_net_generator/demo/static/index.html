@@ -4,58 +4,27 @@
 <meta charset="utf-8" />
 <title>Petri net viewer</title>
 <meta name="viewport" content="width=device-width, initial-scale=1" />
+<link rel="stylesheet" href="/demo-ui/demo-ui.css" />
 <style>
-  :root { --bg:#0f172a; --panel:#fff; --muted:#64748b; --line:#e2e8f0; --accent:#2563eb; --ok:#16a34a; --bad:#dc2626; --warn:#b45309; }
-  * { box-sizing: border-box; }
-  body { margin:0; font:14px/1.5 system-ui,Segoe UI,Roboto,sans-serif; color:#0f172a; background:#f1f5f9; }
-  header { background:var(--bg); color:#fff; padding:14px 20px; }
-  header h1 { margin:0; font-size:18px; font-weight:600; }
-  header p { margin:2px 0 0; color:#94a3b8; font-size:12px; }
-  .wrap { display:grid; grid-template-columns:340px 1fr; gap:16px; padding:16px; align-items:start; }
-  .card { background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:14px; }
-  .card + .card { margin-top:16px; }
-  .card h2 { margin:0 0 10px; font-size:13px; text-transform:uppercase; letter-spacing:.04em; color:var(--muted); }
-  textarea { width:100%; height:110px; resize:vertical; border:1px solid var(--line); border-radius:8px; padding:8px; font:12px/1.4 ui-monospace,Menlo,Consolas,monospace; }
-  select { width:100%; border:1px solid var(--line); border-radius:8px; padding:7px; background:#fff; }
-  .row { display:flex; gap:8px; align-items:center; margin-top:8px; flex-wrap:wrap; }
-  button { border:0; border-radius:8px; padding:8px 12px; font-weight:600; cursor:pointer; font-size:13px; }
-  button:disabled { opacity:.45; cursor:default; }
-  .primary { background:var(--accent); color:#fff; }
-  .ghost { background:#eef2ff; color:var(--accent); }
-  .tool { background:#f1f5f9; color:#334155; font-size:12px; padding:5px 10px; }
-  label.file { background:#f8fafc; border:1px dashed var(--line); border-radius:8px; padding:7px 10px; cursor:pointer; color:var(--muted); font-size:13px; }
-  label.file input { display:none; }
-  #nets { list-style:none; margin:0; padding:0; max-height:300px; overflow:auto; }
-  #nets li { padding:7px 8px; border-radius:8px; cursor:pointer; border:1px solid transparent; }
-  #nets li:hover { background:#f8fafc; border-color:var(--line); }
-  #nets li.active { background:#eff6ff; border-color:#bfdbfe; }
-  #nets .name { font-weight:600; }
-  #nets .meta { color:var(--muted); font-size:12px; }
-  #right { display:flex; flex-direction:column; gap:16px; min-width:0; }
-  .toolbar { display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:8px; }
+  :root { --sidebar:340px; }
+  #paste { height:110px; margin-top:8px; }
+  #nets { max-height:300px; }
   .toolbar h3 { margin:0; font-size:15px; }
+  .toolbar .badges { margin:4px 0 0; }
   #canvas { height:560px; background:#fff; border:1px solid var(--line); border-radius:10px; overflow:hidden; position:relative; }
+  #error:not(:empty) { margin-bottom:10px; }
   #canvas svg { width:100%; height:100%; }
   #canvas .empty { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; color:var(--muted); }
   #canvas g.node.fireable { cursor:pointer; }
   #canvas g.node.fireable:hover polygon, #canvas g.node.fireable:hover path { stroke-width:3; }
-  .badges { display:flex; gap:6px; flex-wrap:wrap; }
-  .badge { padding:2px 10px; border-radius:999px; font-size:12px; font-weight:600; background:#e0e7ff; color:#3730a3; }
-  .b-ok { background:#dcfce7; color:var(--ok); } .b-bad { background:#fee2e2; color:var(--bad); }
-  .b-warn { background:#fef3c7; color:var(--warn); } .b-muted { background:#f1f5f9; color:var(--muted); }
   .grid3 { display:grid; grid-template-columns:1fr 1fr 1fr; gap:16px; }
-  .chips { display:flex; gap:6px; flex-wrap:wrap; }
-  .chip { background:#dcfce7; color:#14532d; border:1px solid #86efac; border-radius:999px; padding:3px 10px; font-size:12px; font-weight:600; cursor:pointer; }
-  .chip.silent { background:#111827; color:#fff; border-color:#111827; }
+  #enabled .chip { background:var(--ok-bg); color:var(--ok); border-color:var(--ok-line); font-weight:600; cursor:pointer; }
+  #enabled .chip.silent { background:#111827; color:#fff; border-color:#111827; }
   ol#trace { margin:0; padding-left:20px; max-height:180px; overflow:auto; font-size:13px; }
-  table { width:100%; border-collapse:collapse; font-size:12.5px; }
-  th,td { text-align:left; padding:4px 6px; border-bottom:1px solid var(--line); }
-  th { color:var(--muted); font-weight:600; }
-  .muted { color:var(--muted); font-size:12.5px; }
-  .err { background:#fef2f2; border:1px solid #fecaca; color:#991b1b; padding:10px; border-radius:8px; white-space:pre-wrap; margin-bottom:10px; }
-  .finding { font-size:12.5px; margin:4px 0; } .finding b { font-family:ui-monospace,monospace; font-size:11.5px; }
-  @media(max-width:1000px){ .wrap{ grid-template-columns:1fr; } .grid3{ grid-template-columns:1fr; } }
+  .finding { font-size:13px; margin:4px 0; } .finding b { font-family:var(--mono); font-size:12px; }
+  @media(max-width:1000px){ .grid3{ grid-template-columns:1fr; } }
 </style>
+<script src="/demo-ui/demo-ui.js"></script>
 </head>
 <body>
 <header>
@@ -64,46 +33,46 @@
 </header>
 
 <div class="wrap">
-  <div>
+  <div class="col">
     <div class="card">
       <h2>Saved nets</h2>
-      <ul id="nets"><li class="muted">Loading…</li></ul>
-      <div class="row"><button class="tool" id="refresh">Refresh</button><span class="muted" id="runsdir"></span></div>
+      <ul class="items" id="nets"><li class="muted">Loading…</li></ul>
+      <div class="row"><button class="small" id="refresh">Refresh</button><span class="muted" id="runsdir"></span></div>
     </div>
     <div class="card">
       <h2>Convert a text→BPMN run</h2>
       <select id="bpmnruns"><option value="">Loading…</option></select>
       <div class="row">
         <select id="convsource" style="width:auto"><option value="bpmn">from BPMN XML</option><option value="ir">from graph IR</option></select>
-        <button class="ghost" id="convert">Convert</button>
+        <button class="secondary" id="convert">Convert</button>
       </div>
     </div>
     <div class="card">
       <h2>Open a PNML file</h2>
-      <div class="row" style="margin-top:0"><label class="file">Choose .pnml…<input type="file" id="file" accept=".pnml,.xml,application/xml,text/xml" /></label></div>
+      <div class="row" style="margin-top:0"><label class="file">Choose .pnml…<input type="file" id="file" accept=".pnml,.xml,application/xml,text/xml" hidden /></label></div>
       <textarea id="paste" placeholder="…or paste PNML here"></textarea>
       <div class="row"><button class="primary" id="show">Show pasted PNML</button></div>
     </div>
   </div>
 
-  <div id="right">
+  <div class="col">
     <div class="card">
       <div id="error"></div>
       <div class="toolbar">
         <div><h3 id="title">No net selected</h3><div class="badges" id="badges"></div></div>
         <div class="row" style="margin-top:0">
-          <button class="tool" id="undo" disabled>Undo</button>
-          <button class="tool" id="reset" disabled>Reset</button>
-          <button class="tool" id="rankdir" disabled>Top → bottom</button>
-          <button class="tool" id="fit" disabled>Fit</button>
-          <button class="tool" id="dlpnml" disabled>PNML</button>
-          <button class="tool" id="dlsvg" disabled>SVG</button>
+          <button class="small" id="undo" disabled>Undo</button>
+          <button class="small" id="reset" disabled>Reset</button>
+          <button class="small" id="rankdir" disabled>Top → bottom</button>
+          <button class="small" id="fit" disabled>Fit</button>
+          <button class="small" id="dlpnml" disabled>PNML</button>
+          <button class="small" id="dlsvg" disabled>SVG</button>
         </div>
       </div>
       <div id="canvas"><div class="empty">Select a saved net, convert a run, or open a PNML file.</div></div>
     </div>
     <div class="grid3">
-      <div class="card"><h2>Enabled transitions</h2><div class="chips" id="enabled"><span class="muted">—</span></div><p class="muted" id="status"></p></div>
+      <div class="card"><h2>Enabled transitions</h2><div class="chips" id="enabled"><span class="muted">—</span></div><div id="status"></div></div>
       <div class="card"><h2>Fired sequence</h2><ol id="trace"></ol><p class="muted" id="notrace">Nothing fired yet.</p></div>
       <div class="card"><h2>Marking</h2><table id="marking"><tr><td class="muted">—</td></tr></table></div>
     </div>
@@ -116,17 +85,17 @@
 <script src="https://cdn.jsdelivr.net/npm/svg-pan-zoom@3.6.2/dist/svg-pan-zoom.min.js"></script>
 <script>
 const $ = id => document.getElementById(id);
-const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const { esc } = DemoUI;
 const state = { source: null, view: null, history: [], rankdir: "LR", name: "", pz: null, svgText: "" };
 let vizPromise = null;
 
-async function api(path, body) {
-  const res = await fetch(path, body === undefined ? {} : {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)});
+async function api(path, body, method = "GET") {
+  const res = await fetch(path, body === undefined ? {method} : {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)});
   const data = res.headers.get("content-type")?.includes("json") ? await res.json() : await res.text();
   if (!res.ok) throw new Error(typeof data === "string" ? data : (typeof data.detail === "string" ? data.detail : JSON.stringify(data.detail)));
   return data;
 }
-function showError(e) { $("error").innerHTML = e ? `<div class="err">${esc(e.message || e)}</div>` : ""; }
+function showError(e) { DemoUI.notify($("error"), e, "error"); }
 
 async function renderSvg(dot) {
   if (window.Viz) {
@@ -138,6 +107,17 @@ async function renderSvg(dot) {
 }
 
 // --- sidebar --------------------------------------------------------------------------------
+async function removeNet(net, button) {
+  if (!confirm(`Delete the saved Petri net “${net.name || net.ref}” (${net.ref})? This cannot be undone.`)) return;
+  showError(null);
+  button.disabled = true;
+  try {
+    await api(`/api/nets/${encodeURIComponent(net.ref)}`, undefined, "DELETE");
+    if (state.source?.ref === net.ref) closeNet();
+  } catch (e) { showError(e); }
+  await loadNets();
+}
+
 async function loadNets() {
   try {
     const d = await api("/api/nets");
@@ -146,10 +126,14 @@ async function loadNets() {
       const s = n.summary ? `${n.summary.places} places · ${n.summary.transitions} transitions` : "";
       const sound = n.soundness ? ` · soundness ${n.soundness}` : "";
       const when = new Date(n.modified * 1000).toLocaleString();
-      return `<li data-ref="${esc(n.ref)}" class="${state.source?.ref === n.ref ? "active" : ""}"><div class="name">${esc(n.name || n.ref)}</div>
+      return `<li data-ref="${esc(n.ref)}" class="item ${state.source?.ref === n.ref ? "sel" : ""}">${DemoUI.trashButton(n.name || n.ref)}<div class="name">${esc(n.name || n.ref)}</div>
               <div class="meta">${esc(n.ref)} · ${esc(n.input_type)} · ${esc(when)}</div><div class="meta">${esc(s + sound)}</div></li>`;
     }).join("") || `<li class="muted">No saved nets yet.</li>`;
-    document.querySelectorAll("#nets li[data-ref]").forEach(li => li.onclick = () => open({ref: li.dataset.ref}));
+    const byRef = Object.fromEntries(d.nets.map(n => [n.ref, n]));
+    document.querySelectorAll("#nets li[data-ref]").forEach(li => {
+      li.onclick = () => open({ref: li.dataset.ref});
+      li.querySelector(".del").onclick = ev => { ev.stopPropagation(); removeNet(byRef[li.dataset.ref], ev.currentTarget); };
+    });
   } catch (e) { $("nets").innerHTML = `<li class="muted">${esc(e.message)}</li>`; }
 }
 async function loadBpmnRuns() {
@@ -171,6 +155,20 @@ async function open(source) {
     renderAnalysis(view);
     loadNets();
   } catch (e) { showError(e); }
+}
+// Empty the viewer (the net it shows was deleted).
+function closeNet() {
+  Object.assign(state, {source: null, view: null, history: [], pz: null, svgText: "", analysis: null});
+  $("title").textContent = "No net selected";
+  $("canvas").innerHTML = `<div class="empty">Select a saved net, convert a run, or open a PNML file.</div>`;
+  $("enabled").innerHTML = `<span class="muted">—</span>`;
+  $("marking").innerHTML = `<tr><td class="muted">—</td></tr>`;
+  ["badges", "trace"].forEach(id => $(id).textContent = "");
+  DemoUI.notify($("status"), "");
+  $("notrace").hidden = false;
+  $("analysis").hidden = true;
+  ["undo", "reset", "rankdir", "fit", "dlpnml", "dlsvg"].forEach(id => $(id).disabled = true);
+  if (location.search) history.replaceState(null, "", location.pathname);   // drop a ?ref= link to it
 }
 async function fire(tid) {
   showError(null);
@@ -205,19 +203,20 @@ async function render(view, fit) {
   }
   // header + panels
   $("title").textContent = view.name || state.source.ref || "PNML";
-  const st = {running: ["b-ok", "running"], final: ["b-ok", "final marking reached"], deadlock: ["b-bad", "deadlock"], dead: ["b-warn", "no transition enabled"]}[view.status];
+  const st = {running: ["ok", "running"], final: ["ok", "final marking reached"], deadlock: ["bad", "deadlock"], dead: ["warn", "no transition enabled"]}[view.status];
   const a = state.analysis || {};
-  const sound = a.soundness ? {passed: "b-ok", failed: "b-bad"}[a.soundness.verdict] || "b-muted" : null;
+  const sound = a.soundness ? {passed: "ok", failed: "bad"}[a.soundness.verdict] || "info" : null;
   $("badges").innerHTML = `<span class="badge ${st[0]}">${st[1]}</span>`
     + (sound ? `<span class="badge ${sound}" title="${esc(a.soundness.detail)}">soundness ${esc(a.soundness.verdict)}</span>` : "")
-    + `<span class="badge b-muted">${view.summary.places} places · ${view.summary.transitions} transitions (${view.summary.silent_transitions} silent) · ${view.summary.arcs} arcs</span>`
-    + `<span class="badge b-muted">${view.layout === "pnml" ? "layout from PNML" : "automatic layout"}</span>`;
+    + `<span class="badge">${view.summary.places} places · ${view.summary.transitions} transitions (${view.summary.silent_transitions} silent) · ${view.summary.arcs} arcs</span>`
+    + `<span class="badge">${view.layout === "pnml" ? "layout from PNML" : "automatic layout"}</span>`;
   $("enabled").innerHTML = view.transitions.filter(t => t.enabled)
     .map(t => `<span class="chip ${t.silent ? "silent" : ""}" data-t="${esc(t.id)}" title="${esc(t.id)}">${esc(t.silent ? "τ " + t.id : t.label)}</span>`).join("")
     || `<span class="muted">none</span>`;
   document.querySelectorAll("#enabled .chip").forEach(c => c.onclick = () => fire(c.dataset.t));
-  $("status").textContent = {final: "The net reached its final marking.", deadlock: "Deadlock: no transition is enabled and the final marking is not reached.",
-    dead: "No transition is enabled (the PNML defines no final marking).", running: ""}[view.status];
+  DemoUI.notify($("status"), {final: "The net reached its final marking.", deadlock: "Deadlock: no transition is enabled and the final marking is not reached.",
+    dead: "No transition is enabled (the PNML defines no final marking).", running: ""}[view.status],
+    {final: "success", deadlock: "error", dead: "warning", running: "info"}[view.status]);
   $("trace").innerHTML = state.history.map(h => `<li${h.silent ? ' class="muted"' : ""}>${esc(h.label)}</li>`).join("");
   $("notrace").hidden = state.history.length > 0;
   const placeById = Object.fromEntries(view.places.map(p => [p.id, p]));
@@ -233,7 +232,7 @@ function renderAnalysis(view) {
   const f = state.analysis.findings;
   $("analysis").hidden = false;
   $("findings").innerHTML = (view.soundness ? `<p class="finding"><b>soundness</b> ${esc(view.soundness.verdict)}${view.soundness.detail ? " — " + esc(view.soundness.detail) : ""}</p>` : "")
-    + (f.length ? f.map(x => `<p class="finding"><span class="badge ${x.severity === "error" ? "b-bad" : x.severity === "warning" ? "b-warn" : "b-muted"}">${esc(x.severity)}</span> <b>${esc(x.code)}</b> ${esc(x.message)}</p>`).join("")
+    + (f.length ? f.map(x => `<p class="finding"><span class="badge ${x.severity === "error" ? "bad" : x.severity === "warning" ? "warn" : "info"}">${esc(x.severity)}</span> <b>${esc(x.code)}</b> ${esc(x.message)}</p>`).join("")
                 : `<p class="muted">No structural findings.</p>`);
 }
 

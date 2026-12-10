@@ -41,8 +41,9 @@ SEARCH_VECTORS = "search_vectors"
 DELETE_DOCUMENT = "delete_document"
 DOCUMENT_VECTORS = "document_vectors"
 UPLOAD_VECTORS = "upload_vectors"
+DELETE_VECTORS = "delete_vectors"
 INTENTS = (UPLOAD_DOCUMENT, FIND_DOCUMENTS, VECTORIZE_DOCUMENT, LIST_VECTORIZED, SEARCH_VECTORS, DELETE_DOCUMENT,
-           DOCUMENT_VECTORS, UPLOAD_VECTORS)
+           DOCUMENT_VECTORS, UPLOAD_VECTORS, DELETE_VECTORS)
 
 EmbedderFactory = Callable[[EmbeddingConfig], Embedder]
 StoreFactory = Callable[[QdrantConfig], VectorStore]
@@ -72,7 +73,7 @@ class RegulatoryDocsHandler(AgentHandler):
 
     # ---- contract ------------------------------------------------------------
     def manifest(self) -> AgentManifest:
-        # DELETE_DOCUMENT is deliberately not advertised: the coordinator's LLM router offers every
+        # DELETE_DOCUMENT and DELETE_VECTORS are deliberately not advertised: the coordinator's LLM router offers every
         # manifest capability to chat, where nothing asks for confirmation before deleting.
         return AgentManifest(
             name=AGENT_NAME,
@@ -157,6 +158,8 @@ class RegulatoryDocsHandler(AgentHandler):
                 return self._document_vectors(request)
             if request.intent == UPLOAD_VECTORS:
                 return self._upload_vectors(request)
+            if request.intent == DELETE_VECTORS:
+                return self._delete_vectors(request)
         except Exception as exc:  # surface library/embedding/Qdrant failures uniformly
             return self._fail(request.intent, f"{type(exc).__name__}: {exc}")
         return self._fail(
@@ -376,6 +379,32 @@ class RegulatoryDocsHandler(AgentHandler):
                 "vectors_deleted": sum(t["vectors"] for t in targets),
                 "unchecked": [_target_name(t) for t in unchecked],
             },
+        )
+
+    def _delete_vectors(self, request: AgentRequest) -> AgentResult:
+        """Remove one document's vectors from the profile's collection, and from nowhere else.
+
+        The document need not be in the library: the collection may hold others.
+        """
+        doc_id = (request.payload.get("doc_id") or "").strip()
+        profile = request.payload.get("profile")
+        if not doc_id or not profile:  # no default profile: deleting must name its target
+            return self._fail(request.intent, "payload.doc_id and payload.profile are required.")
+        qdrant = self._cfg().profile(profile).qdrant
+        store = self._store(qdrant)
+        vectors = sum(d["chunks"] for d in store.list_documents() if d["doc_id"] == doc_id)
+        if not vectors:
+            return self._fail(request.intent,
+                              f"{qdrant.cluster}/{qdrant.collection} holds no vectors of document {doc_id!r}.")
+        store.delete_document(doc_id)
+        if doc_id in self._lib().ids():
+            self._lib().forget_vectorization(doc_id, qdrant.cluster, qdrant.collection)
+        return AgentResult(
+            agent=AGENT_NAME,
+            intent=request.intent,
+            status=JobStatus.succeeded,
+            output={"doc_id": doc_id, "cluster": qdrant.cluster, "collection": qdrant.collection,
+                    "vectors_deleted": vectors},
         )
 
     def _document_vectors(self, request: AgentRequest) -> AgentResult:

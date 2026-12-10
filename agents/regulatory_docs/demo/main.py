@@ -12,6 +12,7 @@ Thin HTTP shim over :class:`~agents.regulatory_docs.agent.RegulatoryDocsHandler`
   saves the vectors in the library only)
 * ``POST /api/upload_vectors`` — upload vectors saved in the library to Qdrant (``{doc_id, profile}``)
 * ``GET  /api/vectorized``  — documents actually stored in Qdrant, per collection (``?profile=``)
+* ``DELETE /api/vectorized`` — remove a document's vectors from a collection (``?profile=&doc_id=``)
 * ``POST /api/search``      — semantic search over a profile's collection (``{query, profile, limit}``)
 
 The static frontend at ``/`` lets you paste/upload, pick a document, choose a profile, and push
@@ -29,9 +30,12 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
+from demo_ui import mount_demo_ui
+
 from agents.contract import AgentRequest
 from agents.regulatory_docs.agent import (
     DELETE_DOCUMENT,
+    DELETE_VECTORS,
     DOCUMENT_VECTORS,
     FIND_DOCUMENTS,
     LIST_VECTORIZED,
@@ -143,6 +147,11 @@ def vectorized(profile: str = "") -> dict:
     return _run(LIST_VECTORIZED, {"profile": profile or None})
 
 
+@app.delete("/api/vectorized")
+def delete_vectors(profile: str, doc_id: str) -> dict:
+    return _run(DELETE_VECTORS, {"profile": profile, "doc_id": doc_id})
+
+
 @app.post("/api/search")
 def search(req: SearchRequest) -> dict:
     return _run(
@@ -161,4 +170,5 @@ def index() -> FileResponse:
     return FileResponse(STATIC_DIR / "index.html", headers={"Cache-Control": "no-cache"})
 
 
+mount_demo_ui(app)
 app.mount("/", StaticFiles(directory=str(STATIC_DIR)), name="static")

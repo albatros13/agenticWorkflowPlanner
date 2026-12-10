@@ -65,6 +65,17 @@ def test_demo_run_endpoints():
     assert client.get("/api/runs/..%2F..%2Fconfig").status_code == 404
 
 
+def test_demo_deletes_a_run(tmp_path):
+    gone, kept = _generate()["run_id"], _generate()["run_id"]
+    (tmp_path / "runs" / "junk").mkdir()
+    client = TestClient(demo.app)
+    assert client.delete(f"/api/runs/{gone}").json() == {"deleted": gone}
+    assert [r["run_id"] for r in client.get("/api/runs").json()["runs"]] == [kept]
+    for bad in (gone, "junk", "..%2Fruns"):
+        assert client.delete(f"/api/runs/{bad}").status_code in (404, 405)
+    assert (tmp_path / "runs" / "junk").is_dir()
+
+
 def test_index_file_viewer_has_unique_id():
     # Regression: the viewer <pre> used id="file", same as the upload input, so tabs never updated it.
     html = (demo.STATIC_DIR / "index.html").read_text()

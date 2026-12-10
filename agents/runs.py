@@ -9,6 +9,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import shutil
 import uuid
 from pathlib import Path
 
@@ -36,6 +37,16 @@ def is_run_id(run_id: str | None) -> bool:
 def read_json(path: Path) -> dict | None:
     """The JSON object in ``path``, or None when the file does not exist."""
     return json.loads(path.read_text(encoding="utf-8")) if path.is_file() else None
+
+
+def delete_run(root: Path, run_id: str, marker: str) -> None:
+    """Delete the run's whole folder. KeyError unless it is a run: a folder holding ``marker``."""
+    if not is_run_id(run_id):
+        raise KeyError(f"invalid run id {run_id!r}")
+    run = root / run_id
+    if not (run / marker).is_file():
+        raise KeyError(f"no stored run {run_id!r}")
+    shutil.rmtree(run)
 
 
 def matching_run(root: Path, run_ids: list[str], current: str, filename: str,

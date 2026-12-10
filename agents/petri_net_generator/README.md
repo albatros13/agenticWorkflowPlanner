@@ -109,6 +109,7 @@ uv run uvicorn agents.petri_net_generator.demo.main:app --port 8210     # open h
 - **Open a net:** pick one saved by the generator (`storage/runs/<pnml_ref>/net.pnml`), convert a
   saved `text_to_bpmn` run with one click, or upload/paste any `.pnml` file. `/?ref=<pnml_ref>`
   opens a saved net directly.
+- **Delete a net:** the bin icon next to a saved net deletes its run folder after a confirmation.
 - **Token game:** enabled transitions are drawn in green. Click one in the diagram (or in the
   *Enabled transitions* list) to fire it. The page shows the fired sequence and the current marking,
   and says when the final marking or a deadlock is reached. Undo and Reset are available.
@@ -134,6 +135,7 @@ before they reach PM4Py. The API is stateless: each request carries the PNML (or
 | --- | --- |
 | `GET /api/nets` | Saved nets, newest first (name, input type, size, soundness). |
 | `GET /api/nets/{ref}/pnml` | Download a saved net. |
+| `DELETE /api/nets/{ref}` | Delete a saved net and its run folder. |
 | `POST /api/view` | `{pnml` or `ref, marking?, rankdir?, analyze?}` → nodes, enabled transitions, status, DOT, findings, soundness. |
 | `POST /api/fire` | `{pnml` or `ref, marking, transition}` → the view after firing. |
 | `GET /api/bpmn_runs`, `POST /api/convert` | List / convert `text_to_bpmn` runs (same as `from_bpmn_run`). |
@@ -177,7 +179,7 @@ paths, `ir.json`.
 
 ## Tests
 
-`tests/petri_net_generator/` (59 tests, including the `from_bpmn_run` command and the viewer demo) and `tests/test_coordinator_petri_net.py`. They assert
+`tests/petri_net_generator/` (60 tests, including the `from_bpmn_run` command and the viewer demo) and `tests/test_coordinator_petri_net.py`. They assert
 behaviour through enumerated traces, check that PNML round-trips through PM4Py, and include an
 end-to-end text → BPMN → Petri net demo, which `-s` prints:
 

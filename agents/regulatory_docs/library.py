@@ -141,6 +141,15 @@ class DocumentLibrary:
         self._write_meta(meta)
         return meta
 
+    def forget_vectorization(self, doc_id: str, cluster: str, collection: str) -> DocumentRecord:
+        """The document's vectors were removed from this collection."""
+        meta = self.get(doc_id)
+        meta.vectorizations = [v for v in meta.vectorizations
+                               if (v.get("cluster") or "main", v.get("collection")) != (cluster, collection)]
+        meta.vectorized = bool(meta.vectorizations)
+        self._write_meta(meta)
+        return meta
+
     # ---- vectors not (yet) in Qdrant -----------------------------------------
     def save_vectors(self, doc_id: str, profile: str, info: dict, points: list[dict]) -> DocumentRecord:
         """Keep the vectors computed with ``profile``, replacing that profile's earlier ones."""

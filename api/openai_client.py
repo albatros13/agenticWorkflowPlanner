@@ -32,7 +32,8 @@ def ask_openai_structured(*, task, system, prompt, schema, max_tokens=4096, mode
     response = _client(api_key).chat.completions.create(
         model=model,
         max_tokens=max_tokens,
-        timeout=REQUEST_TIMEOUT_S,
+        # A larger answer takes longer (at least some 40 tokens per second).
+        timeout=max(REQUEST_TIMEOUT_S, max_tokens / 40),
         messages=[
             {"role": "system", "content": system},
             {"role": "user", "content": prompt},

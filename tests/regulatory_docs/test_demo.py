@@ -87,6 +87,25 @@ def test_uploaded_file_is_listed_and_can_be_deleted(tmp_path):
     assert client.delete(f"/api/documents/{doc_id}").status_code == 422
 
 
+def test_delete_only_the_vectors_of_a_document(tmp_path):
+    store = InMemoryStore()
+    client = _client(tmp_path, store)
+    ids = [client.post("/api/upload", json={"text": t}).json()["document"]["doc_id"] for t in (MD, "# Tax\nFile annually.")]
+    for d in ids:
+        client.post("/api/vectorize", json={"doc_id": d, "profile": "offline"})
+    total, mine = store.count(), client.get(f"/api/documents/{ids[0]}/vectors").json()["vectors"]
+    gone = client.delete("/api/vectorized", params={"profile": "offline", "doc_id": ids[0]})
+    assert gone.status_code == 200 and gone.json()["vectors_deleted"] == mine > 0
+    assert store.count() == total - mine > 0
+    docs = {d["doc_id"]: d for d in client.get("/api/documents").json()["documents"]}
+    assert set(docs) == set(ids)  # the documents stay in the library
+    assert not docs[ids[0]]["vectorized"] and docs[ids[1]]["vectorized"]
+    for params in ({"profile": "offline", "doc_id": ids[0]}, {"doc_id": ids[1]}, {"profile": "", "doc_id": ids[1]},
+                   {"profile": "nope", "doc_id": ids[1]}):
+        assert client.delete("/api/vectorized", params=params).status_code == 422
+    assert store.count() == total - mine
+
+
 def test_delete_when_qdrant_is_unreachable(tmp_path):
     class Down(InMemoryStore):
         def list_documents(self):

@@ -25,6 +25,12 @@ PIPELINE_ROOT = Path(__file__).resolve().parents[0]
 DEFAULT_ANTHROPIC_MODEL = "claude-sonnet-4-6"
 DEFAULT_OPENAI_MODEL = "gpt-4o"
 
+# How much one model answer may contain (override the default with TEXT_TO_BPMN_MAX_OUTPUT_TOKENS).
+# Too low a limit cuts the process structure off and fails the run; gpt-4o allows at most 16,384.
+DEFAULT_MAX_TOKENS = 16_000
+MIN_MAX_TOKENS = 1_024
+MAX_MAX_TOKENS = 64_000
+
 
 def load_dotenv(path: Path | None = None, *, override: bool = False) -> None:
     """Seed ``os.environ`` from a ``.env`` file without a third-party dependency.
@@ -54,6 +60,7 @@ class Settings:
     openai_model: str = DEFAULT_OPENAI_MODEL
     prompt_version: str = PROMPT_VERSION
     pipeline_version: str = PIPELINE_VERSION
+    max_tokens: int = DEFAULT_MAX_TOKENS
 
     @classmethod
     def from_env(cls) -> "Settings":
@@ -62,4 +69,5 @@ class Settings:
             llm_provider=os.getenv("LLM_PROVIDER", "mock"),
             anthropic_model=os.getenv("ANTHROPIC_MODEL", DEFAULT_ANTHROPIC_MODEL),
             openai_model=os.getenv("OPENAI_MODEL", DEFAULT_OPENAI_MODEL),
+            max_tokens=int(os.getenv("TEXT_TO_BPMN_MAX_OUTPUT_TOKENS") or DEFAULT_MAX_TOKENS),
         )

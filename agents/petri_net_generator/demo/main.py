@@ -3,7 +3,7 @@
     uv run uvicorn agents.petri_net_generator.demo.main:app --port 8210     # open http://localhost:8210
 
 * lists the nets saved by the Petri net generator (``storage/runs/<pnml_ref>/net.pnml``;
-  ``PETRI_NET_RUNS_DIR`` overrides) and accepts any uploaded or pasted ``.pnml``;
+  ``PETRI_NET_RUNS_DIR`` overrides), deletes them on request, and accepts any uploaded or pasted ``.pnml``;
 * converts a saved ``text_to_bpmn`` run into a net on demand (same path as ``from_bpmn_run``);
 * draws the net with Graphviz (in the browser via WebAssembly; ``POST /api/svg`` is a server-side
   fallback when the ``dot`` binary is installed) and plays the token game: click an enabled
@@ -24,6 +24,8 @@ from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse, PlainTextResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, model_validator
+
+from demo_ui import mount_demo_ui
 
 from ..agent import PetriNetGeneratorHandler
 from ..from_bpmn_run import convert_run, default_runs_dir, list_runs
@@ -131,6 +133,17 @@ def net_pnml(ref: str) -> PlainTextResponse:
                              headers={"Content-Disposition": f'attachment; filename="{ref}.pnml"'})
 
 
+@app.delete("/api/nets/{ref}")
+def delete_net(ref: str) -> dict:
+    """Delete a saved net: its whole run folder (PNML, response and IR)."""
+    run = _net_path(ref).parent
+    try:
+        shutil.rmtree(run)
+    except OSError as exc:
+        raise HTTPException(500, f"could not delete net {ref!r}: {exc.strerror or exc}") from exc
+    return {"deleted": ref}
+
+
 @app.post("/api/view")
 def view(req: ViewRequest) -> dict:
     parsed = req.load()
@@ -200,5 +213,6 @@ def index() -> FileResponse:
     return FileResponse(STATIC_DIR / "index.html", headers={"Cache-Control": "no-cache"})
 
 
+mount_demo_ui(app)
 if STATIC_DIR.exists():
     app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")

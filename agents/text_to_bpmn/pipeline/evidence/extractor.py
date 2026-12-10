@@ -40,6 +40,7 @@ class EvidenceExtractor:
             system=EVIDENCE_SYSTEM,
             prompt=prompt,
             schema=evidence_schema(),
+            max_tokens=self.settings.max_tokens,
         )
 
         items: list[EvidenceItem] = []

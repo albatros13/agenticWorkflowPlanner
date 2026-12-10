@@ -69,6 +69,7 @@ class ProcessLogicInterpreter:
             system=LOGIC_SYSTEM,
             prompt=prompt,
             schema=logic_schema(),
+            max_tokens=self.settings.max_tokens,
         )
         data = result.data
         raw_elements = _normalize_gateways(data.get("elements", []), data.get("relations", []))

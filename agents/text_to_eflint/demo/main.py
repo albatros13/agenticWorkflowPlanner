@@ -12,7 +12,7 @@ POST /api/generate runs the agent's ``generate_eflint`` intent (LLM draft -> che
 returns the specification, findings, scenario results and rendered ``.eflint`` files.
 
 GET /api/runs lists the generations stored in the agent's storage (``runs/<run_id>/``) and
-GET /api/runs/{run_id} reopens one (same shape as /api/generate, plus the saved ``input``).
+GET /api/runs/{run_id} reopens one (same shape as /api/generate, plus the saved ``input``); DELETE removes it.
 
 GET /api/samples lists the regulatory text samples that come with a reference formalisation (the
 DMI Afsprakenstelsel, see ``agents/text_to_eflint/evaluation/dmi/README.md``);
@@ -29,6 +29,8 @@ from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
+
+from demo_ui import mount_demo_ui
 
 from agents.text_to_bpmn.pipeline.config import Settings
 from agents.text_to_bpmn.pipeline.llm.base import LLMError, LLMProvider
@@ -195,6 +197,18 @@ def run(run_id: str) -> dict:
         raise HTTPException(status_code=404, detail=str(exc.args[0])) from exc
 
 
+@app.delete("/api/runs/{run_id}")
+def remove_run(run_id: str) -> dict:
+    """Delete a stored run: its whole folder."""
+    try:
+        _store().delete_run(run_id)
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc.args[0])) from exc
+    except OSError as exc:
+        raise HTTPException(status_code=500, detail=f"could not delete run {run_id!r}: {exc.strerror or exc}") from exc
+    return {"deleted": run_id}
+
+
 @app.get("/api/samples")
 def sample_list() -> dict:
     items = [{"id": s.id, "title": s.title, "language": s.language, "articles": s.articles} for s in samples()]
@@ -247,4 +261,5 @@ def index() -> FileResponse:
     return FileResponse(STATIC_DIR / "index.html", headers={"Cache-Control": "no-cache"})
 
 
+mount_demo_ui(app)
 app.mount("/", StaticFiles(directory=str(STATIC_DIR)), name="static")

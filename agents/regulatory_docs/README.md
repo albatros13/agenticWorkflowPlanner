@@ -5,7 +5,7 @@ from a library, and **vectorize** the selected document into **Qdrant** for late
 `text_to_eflint` agent can also read library documents by `document_id`.
 
 - **Intents:** `upload_document`, `find_documents`, `vectorize_document`, `list_vectorized`,
-  `search_vectors`, `delete_document`, `document_vectors` and `upload_vectors` (the last three: demo app only).
+  `search_vectors`, `delete_document`, `document_vectors`, `upload_vectors` and `delete_vectors` (the last four: demo app only).
 - **Registered:** in-process in `config/agents.json`. The coordinator routes the first five intents from
   chat, except that its uploads take pasted text only. Upload files through the demo app.
 
@@ -18,6 +18,7 @@ from a library, and **vectorize** the selected document into **Qdrant** for late
 | `vectorize_document` | `doc_id`; optional `profile` (default from config), `upload` (default true; false saves the vectors in the library only) | `vectorization` (collection, cluster, dimension, points, embedding model, `uploaded`) and the updated `document` |
 | `upload_vectors` | `doc_id`; optional `profile` | uploads vectors saved in the library; same output as `vectorize_document`; demo only |
 | `delete_document` | `doc_id` | the removed `document`, `vectors_deleted` and `unchecked` (unreadable collections); demo only, not advertised to the coordinator |
+| `delete_vectors` | `doc_id`, `profile` (both required) | removes the document's vectors from that profile's collection: `vectors_deleted`; demo only, not advertised to the coordinator |
 | `document_vectors` | `doc_id` | `vectors` (total) and the count per collection in `collections`; demo only |
 | `list_vectorized` | optional `profile` (default: all profiles) | `collections` (cluster, collection, profiles, `documents`, and an `error` if that collection can't be read) and `count` |
 | `search_vectors` | `query`; optional `profile`, `limit` (1–50, default 5) | `query`, `profile`, `cluster`, `collection` and `hits` (score, text, title, section and source location) |

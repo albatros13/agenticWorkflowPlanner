@@ -24,7 +24,7 @@ from pydantic import ValidationError
 
 from agents.contract import AgentHandler, AgentManifest, AgentRequest, AgentResult, Capability
 from agents.contract.models import JobStatus
-from agents.runs import is_run_id, matching_run, new_run_id, read_json, runs_root
+from agents.runs import delete_run, is_run_id, matching_run, new_run_id, read_json, runs_root
 from agents.text_to_bpmn.shaping import default_provider
 
 from .generation import EflintGenerator, EflintSpec, check_spec, parse_base_spec, render_files
@@ -263,6 +263,10 @@ class TextToEflintHandler(AgentHandler):
         for key, default in (("findings", []), ("scenarios", []), ("notes", []), ("history", []), ("rounds", 0)):
             output.setdefault(key, default)
         return output
+
+    def delete_run(self, run_id: str) -> None:
+        """Delete a stored run (KeyError when there is none). Not an intent: chat must not reach it."""
+        delete_run(self._runs(), run_id, "report.json")
 
     @staticmethod
     def _fail(intent: str, error: str) -> AgentResult:

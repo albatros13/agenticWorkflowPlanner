@@ -44,7 +44,7 @@ Other parts of the package:
 | `shaping.py` | Provider selection and the response `resources` (evidence, IR, terminology, model) shown in the UIs. |
 | `service.py` | Standalone contract service, port 8120 (`TEXT_TO_BPMN_PORT`): `/agent/manifest`, `/agent/invoke_sync`, `/agent/invoke`, `/agent/jobs/{id}`, `/health`. |
 | `runs.py` | Reads stored runs back: `list_runs()` and `load_run(run_id)`, which returns the same payload as a fresh generation. |
-| `demo/` | Demo UI on port 8080, a thin shim over the agent. It generates new diagrams (`POST /api/generate`) and shows stored ones (`GET /api/runs`, `GET /api/runs/{run_id}`), rendering the BPMN with bpmn-js. |
+| `demo/` | Demo UI on port 8080, a thin shim over the agent. It shows the text of an uploaded .txt, .md, .pdf, .doc or .docx file for review (`POST /api/extract_text`; `.doc` needs LibreOffice, catdoc or antiword installed), checks that the text can be processed (readable, not too short or long), optionally asks the LLM first whether it describes a process (the Precheck box, `POST /api/precheck`), generates new diagrams (`POST /api/generate`) and shows stored ones (`GET /api/runs`, `GET /api/runs/{run_id}`; the bin button deletes one), rendering the BPMN with bpmn-js. **Max output tokens** limits one model answer (default 16000, or `TEXT_TO_BPMN_MAX_OUTPUT_TOKENS`); raise it if a run reports truncated output. |
 
 The result `output` contains `run_id`, `provider`, `bpmn_xml`, `dmn_xml`, `resources`, and
 `validation` (`bpmn_valid`, `bpmn_errors`, `dmn_valid`, `connectivity_ok`,

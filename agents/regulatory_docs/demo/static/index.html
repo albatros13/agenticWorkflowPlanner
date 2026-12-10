@@ -4,47 +4,19 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>Regulatory docs — upload / find / vectorize</title>
+<link rel="stylesheet" href="/demo-ui/demo-ui.css" />
 <style>
-  :root { --bg:#0f172a; --panel:#fff; --muted:#64748b; --line:#e2e8f0; --accent:#2563eb; --ok:#16a34a; --bad:#dc2626; }
-  * { box-sizing:border-box; }
-  body { margin:0; font:14px/1.5 system-ui,Segoe UI,Roboto,sans-serif; color:#0f172a; background:#f1f5f9; }
-  header { background:var(--bg); color:#fff; padding:14px 20px; }
-  header h1 { margin:0; font-size:18px; font-weight:600; }
-  header p { margin:2px 0 0; color:#94a3b8; font-size:12px; }
-  .wrap { display:grid; grid-template-columns:420px 1fr; gap:16px; padding:16px; align-items:start; }
-  .card { background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:14px; margin-bottom:16px; }
-  .card h2 { margin:0 0 10px; font-size:13px; text-transform:uppercase; letter-spacing:.04em; color:var(--muted); }
-  textarea { width:100%; height:180px; resize:vertical; border:1px solid var(--line); border-radius:8px; padding:10px; font:13px/1.5 ui-monospace,Menlo,Consolas,monospace; }
-  input[type=text], select { width:100%; border:1px solid var(--line); border-radius:8px; padding:8px; background:#fff; }
-  .row { display:flex; gap:8px; align-items:center; margin-top:10px; flex-wrap:wrap; }
-  button { border:0; border-radius:8px; padding:9px 14px; font-weight:600; cursor:pointer; }
-  .primary { background:var(--accent); color:#fff; }
-  .primary:disabled { opacity:.5; cursor:default; }
-  .ghost { background:#eef2ff; color:var(--accent); }
-  label.file { background:#f8fafc; border:1px dashed var(--line); border-radius:8px; padding:8px 10px; cursor:pointer; color:var(--muted); }
-  .muted { color:var(--muted); }
-  .err { background:#fef2f2; border:1px solid #fecaca; color:#991b1b; padding:10px; border-radius:8px; white-space:pre-wrap; margin-top:10px; }
-  .doc { border:1px solid var(--line); border-radius:8px; padding:10px; margin-bottom:8px; cursor:pointer; }
-  .doc.sel { border-color:var(--accent); box-shadow:0 0 0 2px #dbeafe; }
-  .doc .t { font-weight:600; }
-  .doc .m { color:var(--muted); font-size:12px; }
-  .doc .del { float:right; padding:4px; margin:-4px -4px 0 8px; background:none; color:var(--muted); line-height:0; }
-  .doc .del:disabled { opacity:.4; cursor:progress; }
-  .doc .del:hover, .doc .del:focus-visible { color:var(--bad); background:#fef2f2; }
-  .badge { display:inline-block; padding:2px 8px; border-radius:999px; font-size:11px; font-weight:600; background:#dcfce7; color:var(--ok); margin-left:6px; }
-  .badge.lib { background:#e0e7ff; color:var(--accent); }
-  .badge.none { background:#f1f5f9; color:var(--muted); }
-  .badge.nolib { background:#fef3c7; color:#92400e; }
+  :root { --sidebar:420px; }
+  #text { height:180px; }
+  #sLimit { width:64px; }
+  .badge { margin-left:6px; }
   .coll { margin-bottom:12px; }
   .coll .h { font-weight:600; font-size:13px; margin-bottom:6px; }
-  table { width:100%; border-collapse:collapse; font-size:12px; }
-  th, td { text-align:left; padding:5px 6px; border-bottom:1px solid var(--line); vertical-align:top; }
-  th { color:var(--muted); font-weight:600; }
-  .hit { border:1px solid var(--line); border-radius:8px; padding:10px; margin-bottom:8px; }
+  .hit { border:1px solid var(--line); border-radius:var(--radius); padding:10px; margin-bottom:8px; }
   .hit .s { float:right; font-weight:600; color:var(--accent); }
   .hit .x { white-space:pre-wrap; font-size:12px; margin-top:6px; max-height:160px; overflow:auto; }
-  pre { background:#0f172a; color:#e2e8f0; padding:12px; border-radius:8px; overflow:auto; font-size:12px; }
 </style>
+<script src="/demo-ui/demo-ui.js"></script>
 </head>
 <body>
 <header>
@@ -53,7 +25,7 @@
 </header>
 
 <div class="wrap">
-  <div>
+  <div class="col">
     <div class="card">
       <h2>Upload</h2>
       <input type="text" id="title" placeholder="Title (optional)" />
@@ -63,7 +35,7 @@
         <label class="file">Upload file<input type="file" id="fileInput" accept=".md,.markdown,.txt,.pdf,.docx" hidden /></label>
         <span class="muted" id="fileName"></span>
       </div>
-      <p class="muted" style="margin:8px 0 0;font-size:12px">Markdown, plain text, PDF or Word (.docx)</p>
+      <p class="hint">Markdown, plain text, PDF or Word (.docx)</p>
       <div id="uploadMsg" role="status"></div>
     </div>
 
@@ -71,7 +43,7 @@
       <h2>Find in library</h2>
       <div class="row">
         <input type="text" id="query" placeholder="Match title / source / text of uploaded documents…" />
-        <button class="ghost" id="btnFind">Find</button>
+        <button class="secondary" id="btnFind">Find</button>
       </div>
     </div>
 
@@ -80,14 +52,14 @@
       <input type="text" id="sQuery" placeholder="Ask about the vectorized documents…" />
       <div class="row">
         <select id="sProfile" style="flex:1"></select>
-        <input type="number" id="sLimit" value="5" min="1" max="50" style="width:64px;border:1px solid var(--line);border-radius:8px;padding:8px" />
+        <input type="number" id="sLimit" value="5" min="1" max="50" />
         <button class="primary" id="btnSearch">Search</button>
       </div>
       <p class="muted">Embeds the query with the profile's model and searches its collection — covers every document stored in Qdrant, including ones not in the local library.</p>
     </div>
   </div>
 
-  <div>
+  <div class="col">
     <div class="card">
       <h2>Documents</h2>
       <div id="docs"><p class="muted">No documents loaded yet — upload or search.</p></div>
@@ -100,13 +72,13 @@
       <div class="row">
         <label><input type="checkbox" id="toQdrant" checked autocomplete="off" /> Upload to Qdrant store</label>
       </div>
-      <p class="muted" id="vecHint" style="margin:4px 0 0;font-size:12px"></p>
+      <p class="hint" id="vecHint"></p>
       <div class="row"><button class="primary" id="btnVec" disabled>Vectorize and upload</button></div>
-      <div id="vecMsg" role="status" style="margin-top:8px"></div>
+      <div id="vecMsg" role="status"></div>
     </div>
 
     <div class="card">
-      <h2>Stored in Qdrant <button class="ghost" id="btnVecList" style="float:right;padding:4px 10px">Refresh</button></h2>
+      <h2>Stored in Qdrant <button class="secondary small" id="btnVecList">Refresh</button></h2>
       <div id="vecList"><p class="muted">Loading…</p></div>
     </div>
 
@@ -130,17 +102,12 @@ async function api(path, opts) {
   return data;
 }
 
-const esc = (v) => String(v ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const { esc } = DemoUI;
 
-function showErr(e) { $("result").innerHTML = `<div class="err">${esc(e.message || e)}</div>`; }
+function showErr(e) { $("result").innerHTML = DemoUI.notice(e, "error"); }
 
-function showUpload(message, isError) { showStatus($("uploadMsg"), message, isError); }
-function showVec(message, isError) { showStatus($("vecMsg"), message, isError); }
-
-function showStatus(box, message, isError) {
-  box.className = message ? (isError ? "err" : "muted") : "";
-  box.textContent = message;
-}
+function showUpload(message, kind) { DemoUI.notify($("uploadMsg"), message, kind); }
+function showVec(message, kind) { DemoUI.notify($("vecMsg"), message, kind); }
 
 // Show an uploaded document in the list, clearing any filter that would hide it.
 async function showUploaded(doc, known, name) {
@@ -150,15 +117,13 @@ async function showUploaded(doc, known, name) {
   document.querySelector(".doc.sel")?.scrollIntoView({ block: "nearest" });
   showUpload(known.has(doc.doc_id)
     ? `This content is already in the library as “${doc.title}”.`
-    : `Added “${name || doc.title}” to the documents.`, false);
+    : `Added “${name || doc.title}” to the documents.`, known.has(doc.doc_id) ? "info" : "success");
 }
 
 async function libraryIds() {
   const data = await api("/api/documents");
   return new Set((data.documents || []).map(d => d.doc_id));
 }
-
-const TRASH = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14M10 10v6M14 10v6"/></svg>';
 
 const vectorCount = (n) => `${n} vector${n === 1 ? "" : "s"}`;
 
@@ -194,11 +159,11 @@ async function removeDoc(d, button) {
       selected = null;
       $("btnVec").disabled = true;
       $("selInfo").textContent = "Select a document above.";
-      showVec("", false);
+      showVec("");
     }
     $("fileName").textContent = "";
     const unchecked = data.unchecked.length ? ` Not checked for vectors: ${data.unchecked.join(", ")}.` : "";
-    showUpload(`Deleted “${d.title}” and ${vectorCount(data.vectors_deleted)} in Qdrant.${unchecked}`, false);
+    showUpload(`Deleted “${d.title}” and ${vectorCount(data.vectors_deleted)} in Qdrant.${unchecked}`, unchecked ? "warning" : "success");
     await refresh($("query").value);
     await refreshVectorized();
   } catch (e) { alert(`“${d.title}” was not deleted: ${e.message || e}`); }
@@ -246,13 +211,31 @@ function renderVectorized(data) {
   if (!colls.length) { box.innerHTML = '<p class="muted">No profiles configured.</p>'; return; }
   box.innerHTML = colls.map(c => {
     const head = `<div class="h">${esc(c.cluster)}/${esc(c.collection)} <span class="muted">· profiles: ${esc(c.profiles.join(", "))} · ${c.documents.length} doc(s)</span></div>`;
-    if (c.error) return `<div class="coll">${head}<div class="err">${esc(c.error)}</div></div>`;
+    if (c.error) return `<div class="coll">${head}${DemoUI.notice(c.error, "error")}</div>`;
     if (!c.documents.length) return `<div class="coll">${head}<p class="muted">No documents.</p></div>`;
     const rows = c.documents.map(d => `<tr><td>${esc(d.title)}<br><span class="muted">${esc(d.source_document)}</span></td>
       <td>${esc(d.doc_id)}</td><td>${d.chunks}</td>
-      <td>${d.in_library ? "Yes" : "No"}</td></tr>`).join("");
-    return `<div class="coll">${head}<table><tr><th>Title / source</th><th>doc_id</th><th>Vectors</th><th>Also in local library</th></tr>${rows}</table></div>`;
+      <td>${d.in_library ? "Yes" : "No"}</td>
+      <td>${DemoUI.trashButton(`the vectors of ${d.title}`)}</td></tr>`).join("");
+    return `<div class="coll">${head}<table><tr><th>Title / source</th><th>doc_id</th><th>Vectors</th><th>Also in local library</th><th></th></tr>${rows}</table></div>`;
   }).join("");
+  const rows = colls.flatMap(c => c.error ? [] : c.documents.map(d => [c, d]));
+  box.querySelectorAll(".del").forEach((b, i) => b.onclick = () => removeVectors(...rows[i], b));
+}
+
+async function removeVectors(c, d, button) {
+  const where = `${c.cluster}/${c.collection}`;
+  const note = d.in_library
+    ? "The document stays in the local library, so you can vectorize it again."
+    : "The document is not in the local library, so this cannot be undone here.";
+  if (!confirm(`Delete ${vectorCount(d.chunks)} of “${d.title}” from ${where}?\n\n${note}`)) return;
+  button.disabled = true;
+  try {
+    const q = new URLSearchParams({ profile: c.profiles[0], doc_id: d.doc_id });
+    const data = await api("/api/vectorized?" + q, { method: "DELETE" });
+    showVec(`Deleted ${vectorCount(data.vectors_deleted)} of “${d.title}” from ${where}.`, "success");
+  } catch (e) { showVec(`The vectors of “${d.title}” were not deleted: ${e.message || e}`, "error"); }
+  await refreshAll();  // also the library: it lists where a document is stored
 }
 
 function rememberStored(data) {
@@ -271,16 +254,16 @@ async function refreshVectorized() {
     renderVectorized(data);
     rememberStored(data);
     renderDocs(docs);
-  } catch (e) { $("vecList").innerHTML = `<div class="err">${esc(e.message || e)}</div>`; }
+  } catch (e) { $("vecList").innerHTML = DemoUI.notice(e, "error"); }
 }
 
 function renderHits(data) {
   const hits = data.hits || [];
   const head = `<h2>Search: “${esc(data.query)}” → ${esc(data.cluster)}/${esc(data.collection)} (${esc(data.profile)})</h2>`;
   const body = hits.length ? hits.map(h => `<div class="hit"><span class="s">${h.score.toFixed(3)}</span>
-      <div class="t"><b>${esc(h.title || h.source_document || h.doc_id)}</b>
-        ${h.in_library ? '<span class="badge lib">in library</span>' : '<span class="badge nolib">Qdrant only</span>'}</div>
-      <div class="m muted">${esc(h.doc_id)}${h.section ? " · " + esc(h.section) : ""}${h.line_start ? ` · lines ${h.line_start}–${h.line_end}` : ""}</div>
+      <div><b>${esc(h.title || h.source_document || h.doc_id)}</b>
+        ${h.in_library ? '<span class="badge info">in library</span>' : '<span class="badge warn">Qdrant only</span>'}</div>
+      <div class="hint">${esc(h.doc_id)}${h.section ? " · " + esc(h.section) : ""}${h.line_start ? ` · lines ${h.line_start}–${h.line_end}` : ""}</div>
       <div class="x">${esc(h.text)}</div></div>`).join("")
     : '<p class="muted">No results — is anything vectorized with this profile?</p>';
   $("result").innerHTML = `<div class="card">${head}${body}</div>`;
@@ -290,27 +273,27 @@ function renderHits(data) {
 function vectorBadges(d) {
   const stored = inQdrant?.[d.doc_id];
   const badges = [];
-  if (stored) badges.push(`<span class="badge">in Qdrant: ${vectorCount(stored)}</span>`);
-  else if (inQdrant && qdrantErrors && d.vectorized) badges.push('<span class="badge nolib">Qdrant could not be checked</span>');
-  else if (inQdrant && !(d.local_vectors || []).length) badges.push('<span class="badge none">not vectorized</span>');
+  if (stored) badges.push(`<span class="badge ok">in Qdrant: ${vectorCount(stored)}</span>`);
+  else if (inQdrant && qdrantErrors && d.vectorized) badges.push('<span class="badge warn">Qdrant could not be checked</span>');
+  else if (inQdrant && !(d.local_vectors || []).length) badges.push('<span class="badge">not vectorized</span>');
   return badges.join("");
 }
 
 function localVectors(d) {
-  return (d.local_vectors || []).map((v, i) => `<div class="row"><span class="badge nolib" style="margin-left:0">not uploaded: ${vectorCount(v.vectors)} (${esc(v.profile)})</span>
-    ${isTemporary(v) ? "" : `<button class="ghost push" type="button" data-i="${i}" style="padding:4px 10px">Upload to Qdrant store</button>`}</div>`).join("");
+  return (d.local_vectors || []).map((v, i) => `<div class="row"><span class="badge warn" style="margin-left:0">not uploaded: ${vectorCount(v.vectors)} (${esc(v.profile)})</span>
+    ${isTemporary(v) ? "" : `<button class="secondary small push" type="button" data-i="${i}">Upload to Qdrant store</button>`}</div>`).join("");
 }
 
 async function pushVectors(d, v, button) {
   button.disabled = true;
   select(d);
-  showVec("Uploading to Qdrant…", false);
+  showVec("Uploading to Qdrant…", "busy");
   try {
     showVectorized(await api("/api/upload_vectors", {
       method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ doc_id: d.doc_id, profile: v.profile }),
     }));
-  } catch (e) { showVec(e.message || String(e), true); }
+  } catch (e) { showVec(e, "error"); }
   finally { button.disabled = false; }
   await refreshAll();
 }
@@ -319,7 +302,7 @@ function showVectorized(data) {
   const v = data.vectorization;
   showVec(v.uploaded
     ? `Uploaded ${vectorCount(v.points_upserted)} for “${data.document.title}” to ${v.cluster}/${v.collection}.`
-    : `Saved ${vectorCount(v.chunks)} for “${data.document.title}” in the local library. Not uploaded to Qdrant.`, false);
+    : `Saved ${vectorCount(v.chunks)} for “${data.document.title}” in the local library. Not uploaded to Qdrant.`, v.uploaded ? "success" : "info");
 }
 
 async function refreshAll() {
@@ -334,11 +317,11 @@ function renderDocs(list) {
   box.innerHTML = "";
   for (const d of docs) {
     const el = document.createElement("div");
-    el.className = "doc" + (selected === d.doc_id ? " sel" : "");
-    el.innerHTML = `<button class="del" type="button" title="Delete document" aria-label="Delete ${esc(d.title)}">${TRASH}</button>
-      <div class="t">${esc(d.title)}${vectorBadges(d)}</div>
-      <div class="m">${esc(d.doc_id)} · ${esc(d.kind)} · ${d.n_blocks} blocks · ${d.n_chars} chars</div>
-      <div class="m">${esc((d.preview || "").slice(0, 160))}</div>${localVectors(d)}`;
+    el.className = "item doc" + (selected === d.doc_id ? " sel" : "");
+    el.innerHTML = `${DemoUI.trashButton(d.title)}
+      <div class="name">${esc(d.title)}${vectorBadges(d)}</div>
+      <div class="meta">${esc(d.doc_id)} · ${esc(d.kind)} · ${d.n_blocks} blocks · ${d.n_chars} chars</div>
+      <div class="meta">${esc((d.preview || "").slice(0, 160))}</div>${localVectors(d)}`;
     el.querySelectorAll(".push").forEach(b => b.onclick = (ev) => {
       ev.stopPropagation(); pushVectors(d, d.local_vectors[Number(b.dataset.i)], b);
     });
@@ -349,12 +332,12 @@ function renderDocs(list) {
 }
 
 function select(d) {
-  if (selected !== d.doc_id) showVec("", false);
+  if (selected !== d.doc_id) showVec("");
   selected = d.doc_id;
   $("btnVec").disabled = false;
   $("selInfo").textContent = `Selected: ${d.title} (${d.doc_id})`;
   document.querySelectorAll(".doc").forEach(e => e.classList.remove("sel"));
-  [...document.querySelectorAll(".doc")].find(e => e.querySelector(".m").textContent.startsWith(d.doc_id))?.classList.add("sel");
+  [...document.querySelectorAll(".doc")].find(e => e.querySelector(".meta").textContent.startsWith(d.doc_id))?.classList.add("sel");
 }
 
 async function refresh(query) {
@@ -364,7 +347,7 @@ async function refresh(query) {
 }
 
 $("btnUpload").onclick = async () => {
-  showUpload("Uploading…", false);
+  showUpload("Uploading…", "busy");
   try {
     const known = await libraryIds();
     const data = await api("/api/upload", {
@@ -373,20 +356,20 @@ $("btnUpload").onclick = async () => {
     });
     $("result").innerHTML = "";
     await showUploaded(data.document, known);
-  } catch (e) { showUpload(e.message || String(e), true); }
+  } catch (e) { showUpload(e, "error"); }
 };
 
 $("fileInput").onchange = async (ev) => {
   const f = ev.target.files[0];
   if (!f) return;
   $("fileName").textContent = f.name;
-  showUpload("Uploading…", false);
+  showUpload("Uploading…", "busy");
   try {
     const known = await libraryIds();
     const fd = new FormData(); fd.append("file", f);
     const data = await api("/api/upload_file", { method: "POST", body: fd });
     await showUploaded(data.document, known, f.name);
-  } catch (e) { showUpload(`${f.name} was not added: ${e.message || e}`, true); }
+  } catch (e) { showUpload(`${f.name} was not added: ${e.message || e}`, "error"); }
   finally { ev.target.value = ""; }  // so picking the same file again triggers another upload
 };
 
@@ -396,13 +379,13 @@ $("btnVec").onclick = async () => {
   if (!selected) return;
   const upload = $("toQdrant").checked;
   $("btnVec").disabled = true;
-  showVec(upload ? "Vectorizing and uploading…" : "Vectorizing…", false);
+  showVec(upload ? "Vectorizing and uploading…" : "Vectorizing…", "busy");
   try {
     showVectorized(await api("/api/vectorize", {
       method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ doc_id: selected, profile: $("profile").value, upload }),
     }));
-  } catch (e) { showVec(e.message || String(e), true); }
+  } catch (e) { showVec(e, "error"); }
   await refreshAll();  // also after a failure: the vectors may have been saved locally
   $("btnVec").disabled = !selected;
 };

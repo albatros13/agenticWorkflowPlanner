@@ -18,7 +18,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from agents.runs import is_run_id, runs_root
+from agents.runs import delete_run as _delete_run, is_run_id, runs_root
 
 from .pipeline.bpmn.model import build_graph
 from .pipeline.evidence.models import EvidenceSet
@@ -140,6 +140,12 @@ def load_run(run_id: str, root: Path | None = None) -> dict:
         "source_document": doc.get("source_document", "") if isinstance(doc, dict) else "",
         "warnings": warnings,
     }
+
+
+def delete_run(run_id: str, root: Path | None = None) -> None:
+    """Delete a stored run: the diagram and everything it was made from."""
+    _run_path(run_id, root)
+    _delete_run(root or runs_dir(), run_id, "bpmn.json")
 
 
 class _EmptyProcess:

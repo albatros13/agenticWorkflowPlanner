@@ -1,0 +1,23 @@
+# Makes this folder buildable as a package of its own (`uv build demo_ui`). Inside this repository
+# it is simply part of the main distribution; see README.md for when to use which.
+[project]
+name = "agentic-demo-ui"
+dynamic = ["version"]
+description = "Shared style, notifications and icons of the agent demo apps."
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = ["fastapi>=0.141"]
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools]
+packages = ["demo_ui"]
+package-dir = { demo_ui = "." }
+
+[tool.setuptools.package-data]
+demo_ui = ["static/*"]
+
+[tool.setuptools.dynamic]
+version = { attr = "demo_ui.__version__" }
