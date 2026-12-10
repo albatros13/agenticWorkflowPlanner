@@ -163,6 +163,8 @@ class Coordinator(WorkbenchCommands, ProjectArtifacts, CounterexampleCommands):
             return self._verify(user_id, pid, slots, attachments, bpmn_xml)
         if intent == I.GENERATE_PETRI_NET:
             return self._petri_net(user_id, pid, slots, bpmn_xml)
+        if intent == I.GENERATE_PETRIFLOW:
+            return self._petriflow(user_id, pid, bpmn_xml)
         if intent == I.LIST_CAPABILITIES:
             return CoordinatorResponse(reply=self._capabilities_text(), intent=intent)
 
@@ -525,6 +527,9 @@ class Coordinator(WorkbenchCommands, ProjectArtifacts, CounterexampleCommands):
                      f"{n.get('transitions')} transitions ({n.get('silent_transitions')} silent); {soundness}.")
             if out.get("assumptions"):
                 reply += " Assumptions: " + "; ".join(out["assumptions"])
+            warnings = [w["message"] for w in out.get("warnings", []) if w.get("severity") == "warning"]
+            if warnings:
+                reply += " Warning: " + " ".join(warnings)
             summary = f"Generated Petri net (PNML run {result.artifacts_ref})"
 
         if project:
@@ -549,6 +554,37 @@ class Coordinator(WorkbenchCommands, ProjectArtifacts, CounterexampleCommands):
                 self.store.save(project)
         return self._reply(project, I.GENERATE_PETRI_NET, reply=reply, agent_result=result,
                            needs_input=not result.ok or out.get("status") == "needs_clarification")
+
+    def _petriflow(self, user_id: str, pid: str | None, bpmn_xml: str | None) -> CoordinatorResponse:
+        """Make a Petriflow model of the BPMN in the message, else of the project's BPMN model. It is
+        an export: kept by its agent and noted in the project's history, not among the project's models."""
+        project = self._load(user_id, pid)
+        model = bpmn_xml or (self.handoff.load_bpmn(project.id) if project and self.handoff else None)
+        if not model:
+            return self._reply(project, I.GENERATE_PETRIFLOW, needs_input=True, reply=(
+                "A Petriflow model is made from a BPMN model: paste one, or open a project that has one."))
+        source = "the attached BPMN model" if bpmn_xml else f"the BPMN model of '{project.name}'"
+        payload = {"input_type": "bpmn_xml", "bpmn_xml": model}
+        if project:
+            payload["model_name"] = project.name
+        result = self._invoke(I.GENERATE_PETRIFLOW, payload, project)
+        if result is None:
+            return self._reply(project, I.GENERATE_PETRIFLOW, needs_input=True,
+                               reply="The Petriflow generator agent is not available.")
+        if result.ok:
+            out = result.output or {}
+            n, v = out.get("model_summary") or {}, out.get("validation") or {}
+            reply = (f"Generated a Petriflow model from {source}: {n.get('transitions')} steps, {n.get('places')} places, "
+                     f"roles: {', '.join(n.get('roles') or []) or 'none'}. {v.get('soundness_detail', '')}")
+            notes = [f["message"] for f in (*v.get("findings", []), *out.get("warnings", [])) if f["severity"] != "info"]
+            reply += "".join(f"\n- {note}" for note in notes)
+            reply += f"\nIt is saved as {result.artifacts_ref}; open or download it in the Petriflow demo."
+            summary = f"Generated Petriflow model (run {result.artifacts_ref})"
+        else:
+            reply = f"The Petriflow model could not be generated from {source}: {result.error}"
+            summary = f"Petriflow generation failed: {result.error}"
+        self._record(project, I.GENERATE_PETRIFLOW, result, summary)
+        return self._reply(project, I.GENERATE_PETRIFLOW, reply=reply, agent_result=result, needs_input=not result.ok)
 
     # --- eFLINT verification ---------------------------------------------------------------
     def _verify_eflint(self, user_id: str, pid: str | None, slots: dict, attachments: dict,

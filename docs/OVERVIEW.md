@@ -34,6 +34,7 @@ user ─▶ COORDINATOR ─┬─▶ text_to_bpmn ─────────▶
 | **coordinator** | chat message → routed action + project state | project management, `list_capabilities` | ✅ routes every registered intent |
 | **text_to_bpmn** | process text → BPMN 2.0 + DMN 1.3 | `engineer_process` | ✅ Phases 0–5 of 10 |
 | **petri_net_generator** | BPMN / IR / text → workflow net (PNML) | `generate_petri_net` | ✅ core done |
+| **petriflow_generator** | BPMN / IR → Petriflow model (roles, decision forms) | `generate_petriflow` | ✅ core done; not yet run on an engine |
 | **text_to_eflint** | regulatory text → executable eFLINT | `generate_eflint`, `validate_eflint` | ✅ generation + repair loop |
 | **regulatory_docs** | documents → library + Qdrant vectors | `upload_document`, `find_documents`, `vectorize_document`, `list_vectorized`, `search_vectors` | ✅ in-process only |
 | **eflint_verifier** | PNML + eFLINT + rules → verdict | `verify_eflint` | ✅ wraps the external service |

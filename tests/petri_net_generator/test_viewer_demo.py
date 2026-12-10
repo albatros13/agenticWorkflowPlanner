@@ -126,6 +126,20 @@ def test_a_saved_net_can_be_deleted(client):
     assert (runs / "not_a_net" / "keep.txt").exists()
 
 
+def test_an_uploaded_net_can_be_added_to_the_saved_nets(client):
+    ref = client.post("/api/nets", json={"pnml": POSITIONED, "name": "Mine"}).json()["ref"]
+    other = saved_net()
+    (net,) = [n for n in client.get("/api/nets").json()["nets"] if n["ref"] == ref]
+    assert net["name"] == "Mine" and net["input_type"] == "pnml" and net["soundness"] and net["source_run_id"] is None
+    assert net["summary"]["places"] == 2
+    view = client.post("/api/view", json={"ref": ref}).json()
+    assert view["layout"] == "pnml" and view["name"] == "Mine"       # stored as it is, with its layout
+    assert client.get("/api/compare", params={"a": ref, "b": other}).status_code == 200
+    assert client.post("/api/nets", json={"pnml": "<pnml><net"}).status_code == 422
+    assert len(client.get("/api/nets").json()["nets"]) == 2
+    assert client.delete(f"/api/nets/{ref}").status_code == 200
+
+
 def test_uploaded_pnml_and_errors(client):
     assert client.post("/api/view", json={"pnml": POSITIONED}).json()["layout"] == "pnml"
     assert client.post("/api/fire", json={"pnml": POSITIONED, "transition": "nope"}).status_code == 422
@@ -146,9 +160,85 @@ def test_a_text_to_bpmn_run_is_converted_and_listed(client, tmp_path, monkeypatc
     assert client.post("/api/convert", json={"run_id": "nope"}).status_code == 404
 
 
+def test_a_net_names_the_bpmn_model_it_was_made_from(client, tmp_path, monkeypatch):
+    runs = tmp_path / "text_to_bpmn_runs"
+    ArtifactStore.new_run(runs, "run1").save("bpmn", XOR)
+    monkeypatch.setenv("RUNS_DIR", str(runs))
+    named = client.post("/api/convert", json={"run_id": "run1"}).json()["ref"]
+    recognized = saved_net()   # made from the same BPMN without naming the run, as the coordinator does
+
+    def sources():
+        return {n["ref"]: (n["source_run_id"], n["source_current"]) for n in client.get("/api/nets").json()["nets"]}
+
+    assert sources() == {named: ("run1", True), recognized: ("run1", True)}
+    ArtifactStore.new_run(runs, "run1").save("bpmn", XOR.replace("Validate", "Check"))   # the model is edited
+    assert sources() == {named: ("run1", False), recognized: ("run1", False)}
+    shutil.rmtree(runs)
+    assert sources()[named] == ("run1", None)
+
+
+def test_two_saved_nets_are_compared_and_explained(client, monkeypatch):
+    a = saved_net()
+    b = PetriNetGeneratorHandler().handle(AgentRequest(intent=GENERATE_PETRI_NET, payload={
+        "input_type": "bpmn_xml", "bpmn_xml": XOR.replace("Reject", "Escalate to the board")})).artifacts_ref
+
+    same = client.get("/api/compare", params={"a": a, "b": a}).json()
+    assert same["comparison"]["identical"] and "#dc2626" not in same["a"]["dot"]
+
+    data = client.get("/api/compare", params={"a": a, "b": b}).json()
+    rows = data["comparison"]["transitions"]
+    assert not data["comparison"]["identical"] and {"Validate", "Approve"} <= {
+        r["a"]["name"] for r in rows if r["status"] == "matched"}
+    for side, name in (("a", "Reject"), ("b", "Escalate to the board")):
+        (row,) = [r for r in rows if r[side] and r[side]["name"] == name]
+        assert row["status"] != "matched"
+        # the drawing colours that very node
+        line = next(x for x in data[side]["dot"].splitlines() if f'id="{row[side]["svg_id"]}"' in x)
+        assert name in line and ("#dc2626" in line or "#ea580c" in line)
+        for arc in (r for r in data["comparison"]["arcs"] if r[side]):
+            src, dst = arc[side]["key"]
+            assert any(f'"{src}" -> "{dst}"' in x and f'id="{arc[side]["svg_id"]}"' in x
+                       for x in data[side]["dot"].splitlines())
+
+    class Provider:
+        name = "fake"
+
+        def generate_json(self, *, prompt, **kwargs):
+            self.prompt = prompt
+            return type("R", (), {"data": {"summary": "Other outcome.", "differences": []}})()
+
+    provider = Provider()
+    monkeypatch.setattr("agents.petri_net_generator.demo.main._select_provider", lambda: provider)
+    out = client.post("/api/compare/explain", json={"a": a, "b": b}).json()
+    assert out == {"explanation": {"summary": "Other outcome.", "differences": []}, "provider": "fake"}
+    assert "Reject" in provider.prompt and "Escalate to the board" in provider.prompt
+    assert client.get("/api/compare", params={"a": a, "b": "missing"}).status_code == 404
+
+
 @pytest.mark.skipif(shutil.which("dot") is None, reason="Graphviz 'dot' binary not installed")
 def test_server_side_svg_fallback(client):
     view = client.post("/api/view", json={"pnml": POSITIONED}).json()
     svg = client.post("/api/svg", json={"dot": view["dot"]})   # pinned layout; falls back if neato is missing
     assert svg.status_code == 200 and "<svg" in svg.text
     assert re.search(r'<g id="t0" class="node"', svg.text)
+
+
+def test_a_converted_net_that_fails_the_checks_is_still_shown(tmp_path, monkeypatch):
+    from agents.text_to_bpmn.pipeline.pipeline.artifacts import ArtifactStore
+
+    from ._samples import bpmn, flow
+
+    xml = bpmn('<startEvent id="S"/><task id="A" name="A"/><task id="Z" name="Orphan"/><endEvent id="E"/>'
+               + flow("f1", "S", "A") + flow("f2", "A", "E") + flow("f3", "Z", "E"))
+    ArtifactStore.new_run(tmp_path / "bpmn", "run_orphan").save("bpmn", xml)
+    monkeypatch.setenv("RUNS_DIR", str(tmp_path / "bpmn"))
+    monkeypatch.setenv("PETRI_NET_RUNS_DIR", str(tmp_path / "nets"))
+    from fastapi.testclient import TestClient
+
+    from agents.petri_net_generator.demo.main import app
+
+    client = TestClient(app)
+    response = client.post("/api/convert", json={"run_id": "run_orphan"})
+    assert response.status_code == 200
+    assert "Orphan" in response.json()["errors"][0]["message"]
+    assert client.post("/api/view", json={"ref": response.json()["ref"]}).status_code == 200

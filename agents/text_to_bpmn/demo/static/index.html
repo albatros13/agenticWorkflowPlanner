@@ -14,6 +14,27 @@
   #text { height:260px; }
   #maxtokens { width:110px; }
   #canvas { height:520px; background:#fff; border:1px solid var(--line); border-radius:10px; }
+  .canvas-box { position:relative; }
+  .djs-element.decision { cursor:pointer; }
+  .element-name { font-style:italic; font-weight:600; }
+  #decision { position:absolute; top:12px; width:min(440px, calc(100% - 24px)); max-height:calc(100% - 24px); overflow:auto; padding:12px; background:#fff; border:1px solid var(--line); border-radius:10px; box-shadow:0 8px 24px #0f172a26; }
+  #decision.left { left:12px; } #decision.right { right:12px; }
+  #decision h3 { margin:0; font-size:14px; overflow-wrap:anywhere; }
+  #decision .toolbar { flex-wrap:nowrap; align-items:flex-start; }
+  #decision td { overflow-wrap:anywhere; }
+  .assistant { display:grid; grid-template-columns:minmax(0,3fr) minmax(0,2fr); gap:20px; }
+  @media(max-width:1000px){ .assistant{ grid-template-columns:minmax(0,1fr); } }
+  #chat-log { display:flex; flex-direction:column; gap:8px; max-height:380px; overflow:auto; margin-bottom:10px; }
+  .msg { max-width:90%; padding:8px 12px; border-radius:10px; white-space:pre-wrap; overflow-wrap:anywhere; }
+  .msg.user { align-self:flex-end; background:var(--accent); color:#fff; }
+  .msg.assistant-says { align-self:flex-start; background:#f1f5f9; }
+  .msg .badge { margin-top:6px; background:#fff; }
+  #chat-text { height:64px; font-family:var(--font); }
+  #versions .item { cursor:default; }
+  #versions .request { white-space:pre-wrap; }
+  #versions .row { margin-top:6px; }
+  .diff-canvas { height:400px; background:#fff; border:1px solid var(--line); border-radius:10px; }
+  .djs-element.focus .djs-outline { visibility:visible !important; stroke:var(--accent) !important; stroke-width:4px !important; }
   .tag { display:inline-block; padding:1px 7px; border-radius:6px; background:#f1f5f9; font-size:11px; font-weight:600; }
   .tag.Decision,.tag.Gateway { background:var(--warn-bg); }
   .tag.Start { background:var(--ok-bg); } .tag.End { background:var(--bad-bg); }
@@ -28,8 +49,12 @@
   <h1>Natural-language process → BPMN</h1>
   <p>Paste a process description or upload a document, then Generate. Extraction → IR → deterministic BPMN 2.0 (+ DMN).</p>
 </header>
+<nav class="views" role="tablist">
+  <button type="button" role="tab" id="tab-generate" aria-controls="view-generate" aria-selected="true">Generate</button>
+  <button type="button" role="tab" id="tab-compare" aria-controls="view-compare" aria-selected="false">Compare models</button>
+</nav>
 
-<div class="wrap">
+<div class="wrap" id="view-generate" role="tabpanel" aria-labelledby="tab-generate">
   <div class="col">
   <!-- INPUT -->
   <div class="card">
@@ -53,7 +78,14 @@
 
   <!-- STORED RUNS -->
   <div class="card">
-    <div class="toolbar"><h2>Stored diagrams</h2><button class="secondary small" id="refresh" type="button">Refresh</button></div>
+    <div class="toolbar"><h2>Stored diagrams</h2><div>
+      <label class="file small">Upload BPMN<input id="bpmn-file" type="file" accept=".bpmn,.xml" hidden /></label>
+      <button class="secondary small" id="refresh" type="button">Refresh</button></div></div>
+    <div id="upload-status"></div>
+    <form class="row" id="upload-add" hidden>
+      <input type="text" id="upload-name" aria-label="Name of the diagram" placeholder="Name of the diagram" />
+      <button class="primary" id="upload-save">Add to stored diagrams</button>
+    </form>
     <ul class="items" id="runs"><li class="muted">Loading…</li></ul>
     <div class="hint" id="runs-note"></div>
   </div>
@@ -65,15 +97,66 @@
       <div class="toolbar">
         <h2>BPMN diagram</h2>
         <div>
+          <button class="small" id="undo" type="button" disabled>↶ Undo</button>
+          <button class="small" id="redo" type="button" disabled>↷ Redo</button>
           <button class="small" id="fit" type="button">Fit</button>
           <button class="small" id="dl" type="button">Download .bpmn</button>
+          <button class="small" id="dl-svg" type="button">Download .svg</button>
         </div>
       </div>
       <div class="badges" id="badges"></div>
-      <div id="canvas"></div>
+      <div class="canvas-box">
+        <div id="canvas"></div>
+        <div id="decision" role="region" aria-label="Decision" aria-live="polite" hidden></div>
+      </div>
+      <p class="hint" id="decision-hint" hidden>Click a decision in the diagram to see its decision table.</p>
       <div id="diagram-msg" class="muted" style="margin-top:8px">Diagram will appear here after Generate, or pick a stored diagram.</div>
     </div>
+    <div class="card" id="assistant" hidden>
+      <div class="assistant">
+        <div>
+          <h2>Ask about or change the model</h2>
+          <div id="chat-log" role="log" aria-label="Conversation"></div>
+          <textarea id="chat-text" aria-label="Message" placeholder="Ask a question, or say what to change…"></textarea>
+          <div class="row"><button class="primary" id="chat-send" type="button">Send</button><span class="hint" style="margin:0">Enter sends, Shift+Enter starts a new line</span></div>
+          <div id="chat-status"></div>
+        </div>
+        <div>
+          <h2>Versions</h2>
+          <ul class="items" id="versions"></ul>
+        </div>
+      </div>
+    </div>
     <div class="col" id="resources"></div>
+  </div>
+</div>
+
+<!-- COMPARE -->
+<div class="col view-compare" id="view-compare" role="tabpanel" aria-labelledby="tab-compare" hidden>
+  <div class="card">
+    <h2>Compare two stored models</h2>
+    <div class="picker">
+      <label>Model A <select id="cmp-a"></select></label>
+      <button type="button" id="cmp-swap" title="Swap A and B" aria-label="Swap A and B">⇄</button>
+      <label>Model B <select id="cmp-b"></select></label>
+      <button class="primary" type="button" id="cmp-go">Compare</button>
+    </div>
+    <div id="cmp-status"></div>
+  </div>
+  <div class="col" id="cmp-result" hidden>
+    <div class="card">
+      <div class="toolbar"><h2>Summary</h2><button class="primary" type="button" id="cmp-explain">Explain differences with AI</button></div>
+      <div class="badges" id="cmp-badges"></div>
+      <div id="cmp-explanation" aria-live="polite"></div>
+    </div>
+    <div class="card">
+      <div class="toolbar"><h2 class="plain" id="cmp-title-a">Model A</h2><button class="small" type="button" id="cmp-fit-a">Fit</button></div>
+      <p class="hint"><span class="key missing"><i></i>missing in the other model</span><span class="key different"><i></i>different in the other model</span><span class="key"><i></i>the same in both</span></p>
+      <div class="diff-canvas" id="cmp-canvas-a"></div>
+      <div class="toolbar" style="margin-top:14px"><h2 class="plain" id="cmp-title-b">Model B</h2><button class="small" type="button" id="cmp-fit-b">Fit</button></div>
+      <div class="diff-canvas" id="cmp-canvas-b"></div>
+    </div>
+    <div class="col diff-lists" id="cmp-lists"></div>
   </div>
 </div>
 
@@ -140,16 +223,35 @@ $('#file').onchange = async (e) => {
 };
 
 function ensureViewer() {
-  if (!viewer) viewer = new BpmnJS({ container: '#canvas' });
+  if (!viewer) {
+    viewer = new BpmnJS({ container: '#canvas' });
+    viewer.on('element.click', ({ element }) => showDecision(element.labelTarget || element));
+  }
   return viewer;
 }
 
-$('#fit').onclick = () => viewer && viewer.get('canvas').zoom('fit-viewport');
-$('#dl').onclick = () => {
-  if (!lastBpmn) return;
-  const blob = new Blob([lastBpmn], { type: 'application/xml' });
+// A diagram in a hidden tab has no size to fit to; it is fitted when its tab is opened.
+function fit(v) {
+  if (!v || !v.get('canvas').getContainer().offsetWidth) return;
+  v.get('canvas').resized();
+  if (v.getDefinitions()) v.get('canvas').zoom('fit-viewport', 'auto');
+}
+
+$('#fit').onclick = () => fit(viewer);
+function download(text, type, extension) {
   const a = document.createElement('a');
-  a.href = URL.createObjectURL(blob); a.download = lastRunId ? `${lastRunId}.bpmn` : 'process.bpmn'; a.click();
+  a.href = URL.createObjectURL(new Blob([text], { type })); a.download = `${lastRunId || 'process'}.${extension}`; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+$('#dl').onclick = () => { if (lastBpmn) download(lastBpmn, 'application/xml', 'bpmn'); };
+$('#dl-svg').onclick = async () => {
+  if (!lastBpmn || !viewer?.get('canvas').getRootElement().children?.length) return;  // nothing is drawn
+  try {
+    const { svg } = await viewer.saveSVG();  // the whole diagram, whatever the zoom
+    download(svg, 'image/svg+xml', 'svg');
+  } catch (e) {
+    $('#diagram-msg').innerHTML = DemoUI.notice(`Could not make the SVG: ${e.message}`, 'error');
+  }
 };
 
 async function post(url, body) {
@@ -202,13 +304,19 @@ async function generate() {
 $('#gen').onclick = generate;
 
 async function render(data) {
+  if (data.run_id) closeUpload();  // another diagram takes its place
   // Diagram
   lastBpmn = data.bpmn_xml; lastRunId = data.run_id || null;
   document.querySelectorAll('#runs li').forEach(li => li.classList.toggle('sel', li.dataset.run === lastRunId));
   $('#diagram-msg').textContent = '';
+  closeDecision();
+  $('#decision-hint').hidden = true;
+  let drawn = false;
   try {
     await ensureViewer().importXML(data.bpmn_xml);
-    viewer.get('canvas').zoom('fit-viewport');
+    fit(viewer);
+    setUpDecisions(data);
+    drawn = true;
   } catch (e) {
     $('#diagram-msg').innerHTML = DemoUI.notice(`Could not render BPMN: ${e.message}`, 'error');
   }
@@ -222,22 +330,139 @@ async function render(data) {
     (v.dmn_valid === null ? '' : badge(v.dmn_valid, 'DMN valid')) +
     `<span class="badge info">${c.nodes} nodes · ${c.flows} flows</span>`;
 
+  if (data.run_id) renderAssistant(data);
+  else {  // not stored yet
+    model = null;
+    $('#assistant').hidden = $('#undo').disabled = $('#redo').disabled = true;
+  }
+
   // Resources
-  renderResources(data.resources);
+  renderResources(data.resources, data.uploaded);
   if (data.stored) renderStoredInfo(data);
+  return drawn;
 }
+
+// --- decisions ------------------------------------------------------------------------------
+let decisions = {};  // the decision tables of the diagram shown, by decision id
+
+// The id of the decision table that a "business rule" task evaluates, as noted by the generator.
+const tableOf = (bo) => (bo.extensionElements?.values || []).find(x => x.$type === 'awp:decisionRef')?.decisionId;
+const isOurRuleTask = (e) => e.type === 'bpmn:BusinessRuleTask' && !!tableOf(e.businessObject);
+
+// The generator names the task that evaluates decision X "Evaluate X". Set X apart, so that
+// "Evaluate Evaluate treatment" does not look like a mistake.
+function setApartNames(v) {
+  const registry = v.get('elementRegistry');
+  for (const e of registry.filter(isOurRuleTask)) {
+    const [first, ...rest] = registry.getGraphics(e).querySelectorAll('.djs-visual text tspan');
+    const words = /^(Evaluate\s*)(.*)$/.exec(first?.textContent || '');
+    if (!words) continue;
+    const name = document.createElementNS('http://www.w3.org/2000/svg', 'tspan');
+    name.textContent = words[2];
+    first.textContent = words[1];
+    first.append(name);
+    for (const line of [name, ...rest]) line.classList.add('element-name');
+  }
+}
+
+function readDmn(xml, known) {
+  const tables = {};
+  if (!xml) return tables;
+  const all = (el, tag) => [...el.getElementsByTagNameNS('*', tag)];
+  const text = (el) => all(el, 'text')[0]?.textContent.trim() || '';
+  // An empty cell and "-" both mean: any value. Text is quoted in DMN.
+  const cell = (el) => text(el).replace(/^"(.*)"$/s, '$1').replace(/\\"/g, '"');
+  for (const d of all(new DOMParser().parseFromString(xml, 'application/xml'), 'decision')) {
+    // Models stored before units were kept lack them in the DMN, but not in what it was made from.
+    const units = known.find(k => k.id === d.getAttribute('id'))?.units || {};
+    tables[d.getAttribute('id')] = {
+      name: d.getAttribute('name') || '',
+      inputs: all(d, 'input').map(i => {
+        const label = i.getAttribute('label') || text(i);
+        return units[label] ? `${label} (${units[label]})` : label;
+      }),
+      rules: all(d, 'rule').map(r => ({ inputs: all(r, 'inputEntry').map(cell), outputs: all(r, 'outputEntry').map(cell) })),
+    };
+  }
+  return tables;
+}
+
+// What a click on this element shows: {name, table} or {name, branches}; null if it decides nothing.
+function decisionOf(element) {
+  const flows = (element.outgoing || []).filter(f => f.type === 'bpmn:SequenceFlow');
+  if (isOurRuleTask(element)) {
+    const table = decisions[tableOf(element.businessObject)];
+    const gateway = flows.length === 1 && flows[0].target;
+    return table ? { name: table.name, table } : gateway ? decisionOf(gateway) : null;
+  }
+  if (!['bpmn:ExclusiveGateway', 'bpmn:InclusiveGateway'].includes(element.type) || flows.length < 2) return null;
+  const task = (element.incoming || []).map(f => f.source).find(isOurRuleTask);
+  const table = task && decisions[tableOf(task.businessObject)];
+  if (table) return { name: table.name, table };
+  return {
+    name: element.businessObject.name || 'Decision',
+    branches: flows.map(({ businessObject: f, target }) => ({
+      condition: f.conditionExpression?.body || f.name || (element.businessObject.default === f ? 'otherwise' : ''),
+      next: target.businessObject.name || '(no name)',
+    })),
+  };
+}
+
+// After a diagram is drawn.
+function setUpDecisions(data) {
+  setApartNames(viewer);
+  decisions = readDmn(data.dmn_xml, data.resources.decisions);
+  const found = viewer.get('elementRegistry').filter(e => e.type !== 'label' && !e.labelTarget && decisionOf(e));
+  for (const e of found) for (const part of [e, ...(e.labels || [])]) viewer.get('canvas').addMarker(part, 'decision');
+  $('#decision-hint').hidden = !found.length;
+}
+
+function closeDecision() {
+  $('#decision').hidden = true;
+  if (!viewer) return;
+  const canvas = viewer.get('canvas');
+  viewer.get('elementRegistry').filter(e => canvas.hasMarker(e, 'focus')).forEach(e => canvas.removeMarker(e, 'focus'));
+}
+
+function showDecision(element) {
+  closeDecision();
+  const found = decisionOf(element);
+  if (!found) return;
+  viewer.get('canvas').addMarker(element, 'focus');
+  const t = found.table;
+  const any = (value) => value === '' || value === '-' ? '<span class="muted">any</span>' : esc(value);
+  const box = $('#decision');
+  box.innerHTML = `
+    <div class="toolbar"><div><div class="muted">${t ? 'Decision table' : 'Decision'}</div><h3 class="element-name">${esc(found.name)}</h3></div>
+      <button class="small" type="button" id="decision-close" aria-label="Close">✕</button></div>
+    ${t ? `<table><tr>${t.inputs.map(i => `<th>${esc(i)}</th>`).join('')}<th>Result</th></tr>${t.rules.map(r =>
+            `<tr>${t.inputs.map((_, i) => `<td>${any(r.inputs[i] ?? '')}</td>`).join('')}<td><b>${esc(r.outputs.join(', '))}</b></td></tr>`).join('')}</table>
+          <p class="hint">The first row that applies decides.</p>`
+        : `<table><tr><th>Condition</th><th>Next step</th></tr>${found.branches.map(b =>
+            `<tr><td>${b.condition ? esc(b.condition) : '<span class="muted">not given</span>'}</td><td><b>${esc(b.next)}</b></td></tr>`).join('')}</table>
+          <p class="hint">There is no decision table for this decision; these are the conditions in the diagram.</p>`}`;
+  // On the side where it does not cover what was clicked.
+  const area = $('#canvas').getBoundingClientRect(), node = viewer.get('elementRegistry').getGraphics(element).getBoundingClientRect();
+  const right = node.x + node.width / 2 > area.x + area.width / 2;
+  box.className = right ? 'left' : 'right';
+  box.hidden = false;
+  box.scrollTop = 0;
+  $('#decision-close').onclick = closeDecision;
+}
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeDecision(); });
 
 // --- stored runs ----------------------------------------------------------------------------
 async function loadRuns() {
   try {
     const res = await fetch('/api/runs'); const data = await res.json();
     if (!res.ok) throw new Error(data.detail || ('HTTP ' + res.status));
+    fillPickers(data.runs);
     $('#runs').innerHTML = data.runs.map(r => `
       <li data-run="${esc(r.run_id)}" class="item ${r.run_id === lastRunId ? 'sel' : ''}">
         ${DemoUI.trashButton(r.process_name || r.run_id)}
         <div class="name">${esc(r.process_name || 'Untitled process')}</div>
         <div class="meta">${esc(r.run_id)} · ${esc(new Date(r.saved_at).toLocaleString())}</div>
-        <div class="meta">${r.nodes ?? '?'} nodes · ${r.flows ?? '?'} flows${r.has_dmn ? ' · DMN' : ''}${r.provider ? ' · ' + esc(r.provider) : ''}</div>
+        <div class="meta">${r.nodes ?? '?'} nodes · ${r.flows ?? '?'} flows${r.has_dmn ? ' · DMN' : ''}${r.versions > 1 ? ` · ${r.versions} versions` : ''}${r.uploaded ? ' · uploaded' : r.provider ? ' · ' + esc(r.provider) : ''}</div>
       </li>`).join('') || '<li class="muted">No stored diagrams yet.</li>';
     $('#runs-note').textContent = data.runs.length ? '' : 'Runs are saved in ' + data.runs_dir;
     document.querySelectorAll('#runs li[data-run]').forEach((li, i) => {
@@ -249,7 +474,7 @@ async function loadRuns() {
 
 async function removeRun(run, button) {
   const name = `“${run.process_name || 'Untitled process'}” (${run.run_id})`;
-  if (!confirm(`Delete the stored diagram ${name}? This cannot be undone.\n\nA project that uses this diagram keeps its copy, but the diagram can no longer be revised there.`)) return;
+  if (!confirm(`Delete the stored diagram ${name}? ${run.versions > 1 ? `All its ${run.versions} versions are deleted. ` : ''}This cannot be undone.\n\nA project that uses this diagram keeps its copy, but the diagram can no longer be revised there.`)) return;
   button.disabled = true;
   try {
     const res = await fetch('/api/runs/' + encodeURIComponent(run.run_id), { method: 'DELETE' });
@@ -264,10 +489,155 @@ async function removeRun(run, button) {
 // Empty the results (the diagram shown was deleted).
 function closeDiagram() {
   lastBpmn = lastRunId = null;
+  model = null;
+  $('#assistant').hidden = $('#undo').disabled = $('#redo').disabled = true;
+  closeDecision();
+  $('#decision-hint').hidden = true;
   if (viewer) viewer.clear();
   $('#badges').innerHTML = $('#resources').innerHTML = '';
   $('#diagram-msg').textContent = 'Diagram will appear here after Generate, or pick a stored diagram.';
   history.replaceState(null, '', location.pathname);
+}
+
+// --- upload a BPMN model --------------------------------------------------------------------
+const uploadSay = (message, kind) => DemoUI.notify('#upload-status', message, kind);
+let upload = null;  // the checked model that can be added: {bpmn_xml, filename}
+
+function closeUpload() {
+  upload = null;
+  $('#upload-add').hidden = true;
+  uploadSay('');
+}
+
+$('#bpmn-file').onchange = async (e) => {
+  const f = e.target.files[0]; if (!f) return;
+  closeUpload();
+  $('#bpmn-file').disabled = true;
+  uploadSay(`Checking ${f.name}…`, 'busy');
+  try {
+    const res = await fetch('/api/check_bpmn?name=' + encodeURIComponent(f.name), { method: 'POST', body: f });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.detail || ('HTTP ' + res.status));
+    if (data.errors.length) { uploadSay(`${f.name} cannot be added.\n${data.errors.join('\n')}`, 'error'); return; }
+    say('');
+    history.replaceState(null, '', location.pathname);
+    if (!await render({ ...data, uploaded: true })) { uploadSay(`${f.name} cannot be added: its diagram cannot be drawn.`, 'error'); return; }
+    upload = { bpmn_xml: data.bpmn_xml, filename: f.name };
+    $('#upload-name').value = data.process_name;
+    $('#upload-add').hidden = false;
+    if (data.warnings.length) uploadSay(`${f.name} is valid BPMN and not stored yet, but check this:\n${data.warnings.join('\n')}`, 'warning');
+    else uploadSay(`${f.name} is valid BPMN. It is not stored yet.`, 'success');
+  } catch (err) { uploadSay(`${f.name} was not loaded: ${err.message}`, 'error'); }
+  finally { $('#bpmn-file').disabled = false; e.target.value = ''; }
+};
+
+$('#upload-add').onsubmit = async (e) => {
+  e.preventDefault();
+  const adding = upload; if (!adding) return;
+  $('#upload-save').disabled = true;
+  try {
+    const { run_id } = await post('/api/runs', { ...adding, name: $('#upload-name').value });
+    if (upload === adding) { await openRun(run_id); uploadSay('Added to the stored diagrams.', 'success'); }
+    await loadRuns();
+  } catch (err) { if (upload === adding) uploadSay(`${adding.filename} was not added: ${err.message}`, 'error'); }
+  finally { $('#upload-save').disabled = false; }
+};
+
+// --- chat about the model, and its versions --------------------------------------------------
+let model = null;  // of the diagram shown: {runId, name, history, chat}
+const chatSay = (message, kind) => DemoUI.notify('#chat-status', message, kind);
+
+function renderAssistant(data) {
+  if (model?.runId !== data.run_id) { $('#chat-text').value = ''; chatSay(''); }
+  model = { runId: data.run_id, name: data.process_name || '', history: data.history, chat: data.chat };
+  $('#assistant').hidden = false;
+  renderChat();
+  const h = model.history;
+  $('#versions').innerHTML = [...h.versions].reverse().map(v => `
+    <li class="item ${v.version === h.current ? 'sel' : ''}">
+      <div class="name">Version ${v.version}${v.version === h.current ? ' <span class="badge info">shown</span>' : ''}</div>
+      <div class="request">${v.request ? esc(v.request) : 'Original'}</div>
+      ${v.summary ? `<details><summary>What changed</summary><div class="meta" style="white-space:pre-wrap">${esc(v.summary)}</div></details>` : ''}
+      <div class="meta">${v.parent && v.parent !== v.version - 1 ? `from version ${v.parent} · ` : ''}${esc(new Date(v.saved_at).toLocaleString())}</div>
+      <div class="row">
+        ${v.version === h.current ? '' : `<button class="small show" type="button" data-version="${v.version}">Show</button>`}
+        <button class="small copy" type="button" data-version="${v.version}" title="Save this version as a separate stored diagram">Save as new diagram</button>
+      </div>
+    </li>`).join('');
+  document.querySelectorAll('#versions .show').forEach(b => b.onclick = () => showVersion(Number(b.dataset.version)));
+  document.querySelectorAll('#versions .copy').forEach(b => b.onclick = () => copyVersion(Number(b.dataset.version)));
+  setBusy(false);
+}
+
+function renderChat(pending) {
+  const bubble = (m) => `<div class="msg ${m.role === 'user' ? 'user' : 'assistant-says'}">${esc(m.text)}${m.version ? `<br><span class="badge">Version ${m.version}</span>` : ''}</div>`;
+  const messages = pending ? [...model.chat, { role: 'user', text: pending }] : model.chat;
+  $('#chat-log').innerHTML = messages.map(bubble).join('')
+    || '<p class="muted">For example: “Who decides about the treatment?” or “Add a step where the patient is informed.”</p>';
+  $('#chat-log').scrollTop = $('#chat-log').scrollHeight;
+}
+
+// While the model is being changed, nothing else may change it.
+function setBusy(busy) {
+  document.querySelectorAll('#assistant button, #chat-text').forEach(x => x.disabled = busy);
+  $('#undo').disabled = busy || !model?.history.undo;
+  $('#redo').disabled = busy || !model?.history.redo;
+}
+
+$('#chat-send').onclick = async () => {
+  const message = $('#chat-text').value.trim(), { runId, history } = model;
+  if (!message) return;
+  const limit = $('#maxtokens');
+  if (!limit.checkValidity()) { chatSay(`Max output tokens must be a whole number from ${limit.min} to ${limit.max}.`, 'warning'); return; }
+  $('#chat-text').value = '';
+  renderChat(message);
+  setBusy(true);
+  chatSay('Thinking… (a change takes longer than an answer)', 'busy');
+  try {
+    const data = await post(`/api/runs/${encodeURIComponent(runId)}/chat`,
+      { message, version: history.current, max_tokens: limit.value ? Number(limit.value) : null });
+    if (lastRunId === runId) {  // another diagram may have been opened meanwhile
+      if (data.version) await render(data.run);
+      else { model.chat = data.run.chat; renderChat(); setBusy(false); }  // keep the view of the diagram
+      chatSay(data.version ? `The model is now at version ${data.version}. Undo takes you back.` : '', 'success');
+      $('#chat-text').focus();
+    }
+    if (data.version) loadRuns();
+  } catch (err) {
+    if (lastRunId !== runId) { say(`The question about run ${runId} failed: ${err.message}`, 'error'); return; }
+    renderChat();
+    setBusy(false);
+    $('#chat-text').value = message;
+    chatSay(err.message, 'error');
+  }
+};
+$('#chat-text').onkeydown = (e) => {
+  if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); $('#chat-send').click(); }
+};
+
+async function showVersion(version) {
+  const { runId, history } = model;
+  setBusy(true);
+  try {
+    const data = await post(`/api/runs/${encodeURIComponent(runId)}/version`, { version, base: history.current });
+    if (lastRunId !== runId) return;
+    await render(data);
+    chatSay(`Showing version ${version}.`, 'info');
+    loadRuns();
+  } catch (err) { setBusy(false); chatSay(err.message, 'error'); }
+}
+$('#undo').onclick = () => showVersion(model.history.undo);
+$('#redo').onclick = () => showVersion(model.history.redo);
+
+async function copyVersion(version) {
+  const { runId, name } = model;
+  const chosen = prompt(`Save version ${version} as a new stored diagram called:`, `${name || 'Untitled process'} (copy)`);
+  if (chosen === null) return;
+  try {
+    const { run_id } = await post(`/api/runs/${encodeURIComponent(runId)}/clone`, { version, name: chosen });
+    chatSay(`Saved version ${version} as a new stored diagram (${run_id}).`, 'success');
+    loadRuns();
+  } catch (err) { chatSay(`Version ${version} was not saved as a new diagram: ${err.message}`, 'error'); }
 }
 
 async function openRun(runId) {
@@ -288,6 +658,7 @@ async function openRun(runId) {
 function renderStoredInfo(data) {
   const warn = (data.warnings || []).length
     ? DemoUI.notice(`Parts of this run could not be shown:\n${data.warnings.join('\n')}`, 'warning') : '';
+  if (data.uploaded && !warn) return;  // there is no source text
   const card = document.createElement('div');
   card.className = 'card';
   card.innerHTML = `${warn}
@@ -299,13 +670,185 @@ function renderStoredInfo(data) {
                                 say('Source text copied to the input; edit it and Generate to make a new run.', 'info'); };
 }
 
+// --- tabs -----------------------------------------------------------------------------------
+function showView(name) {
+  for (const v of ['generate', 'compare']) {
+    $('#view-' + v).hidden = v !== name;
+    $('#tab-' + v).setAttribute('aria-selected', v === name);
+  }
+  (name === 'generate' ? [viewer] : Object.values(diff.viewers)).forEach(fit);
+}
+$('#tab-generate').onclick = () => showView('generate');
+$('#tab-compare').onclick = () => showView('compare');
+
+// --- compare two stored models --------------------------------------------------------------
+const diff = { viewers: {}, shown: null };  // shown: the two run ids on screen
+const cmpSay = (message, kind) => DemoUI.notify('#cmp-status', message, kind);
+const DIFF_COLOURS = { missing: ['#dc2626', '#fee2e2'], different: ['#ea580c', '#ffedd5'] };
+
+function fillPickers(runs) {
+  const options = runs.map(r => `<option value="${esc(r.run_id)}">${esc(r.process_name || 'Untitled process')} · ${esc(new Date(r.saved_at).toLocaleString())} · ${esc(r.run_id)}</option>`).join('');
+  ['a', 'b'].forEach((side, i) => {
+    const select = $('#cmp-' + side), chosen = select.value;
+    select.innerHTML = options || '<option value="">No stored models</option>';
+    if (!runs.length) return;
+    const other = i ? $('#cmp-a').value : '';
+    const fallback = runs.find(r => r.run_id !== other) || runs[0];
+    select.value = runs.some(r => r.run_id === chosen) ? chosen : fallback.run_id;
+  });
+  $('#cmp-go').disabled = $('#cmp-swap').disabled = runs.length < 2;
+  if (runs.length < 2) cmpSay('Generate at least two models to compare them.', 'info');
+  else if ($('#cmp-status').classList.contains('info')) cmpSay('');
+}
+
+$('#cmp-swap').onclick = () => {
+  const a = $('#cmp-a').value;
+  $('#cmp-a').value = $('#cmp-b').value; $('#cmp-b').value = a;
+  if (diff.shown) compareModels();
+};
+$('#cmp-go').onclick = () => compareModels();
+
+async function compareModels() {
+  const a = $('#cmp-a').value, b = $('#cmp-b').value;
+  if (a === b) { cmpSay('Choose two different models.', 'warning'); return; }
+  $('#cmp-go').disabled = $('#cmp-swap').disabled = true;
+  cmpSay('Comparing…', 'busy');
+  try {
+    const res = await fetch('/api/compare?' + new URLSearchParams({ a, b }));
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(typeof data.detail === 'string' ? data.detail : 'HTTP ' + res.status);
+    diff.shown = { a, b };
+    $('#cmp-result').hidden = false;  // before drawing: a hidden diagram has no size
+    $('#cmp-explanation').innerHTML = '';
+    renderComparison(data);
+    await Promise.all([drawModel('a', data), drawModel('b', data)]);
+    cmpSay('');
+    history.replaceState(null, '', '?' + new URLSearchParams({ compare: `${a},${b}` }));
+  } catch (err) {
+    diff.shown = null;
+    $('#cmp-result').hidden = true;
+    cmpSay(`Could not compare the models: ${err.message}`, 'error');
+  } finally { $('#cmp-go').disabled = $('#cmp-swap').disabled = false; }
+}
+
+const modelName = (m) => `${m.process_name || 'Untitled process'} (${m.run_id})`;
+
+// Draw one model, colouring what the other lacks or has differently.
+async function drawModel(side, data) {
+  const v = diff.viewers[side] ||= new BpmnJS({ container: '#cmp-canvas-' + side });
+  await v.importXML(data[side].bpmn_xml);
+  const registry = v.get('elementRegistry'), graphics = v.get('graphicsFactory');
+  for (const row of [...data.comparison.elements, ...data.comparison.connections]) {
+    const colours = DIFF_COLOURS[row.status === 'matched' ? '' : row.status === 'different' ? 'different' : 'missing'];
+    const shape = row[side] && registry.get(row[side].id);
+    if (!colours || !shape) continue;
+    shape.di.set('color:border-color', colours[0]);
+    if (!shape.waypoints) shape.di.set('color:background-color', colours[1]);
+    for (const part of [shape, ...(shape.labels || [])])
+      graphics.update(part.waypoints ? 'connection' : 'shape', part, registry.getGraphics(part));
+  }
+  setApartNames(v);  // after colouring, which draws elements again
+  fit(v);
+}
+for (const side of ['a', 'b']) $('#cmp-fit-' + side).onclick = () => fit(diff.viewers[side]);
+
+const FIELDS = { name: 'name', type: 'type', actor: 'actor', condition: 'condition' };
+// "exclusiveGateway" -> "exclusive gateway"
+const words = (type) => type.replace(/([A-Z])/g, ' $1').toLowerCase();
+
+function renderComparison(data) {
+  const c = data.comparison;
+  for (const side of ['a', 'b']) $('#cmp-title-' + side).textContent = `Model ${side.toUpperCase()}: ${modelName(data[side])}`;
+  const count = (what, n) => `${n} ${what}${n === 1 ? '' : 's'}`;
+  $('#cmp-badges').innerHTML = c.identical
+    ? '<span class="badge ok">✓ The models are the same</span>'
+    : ['elements', 'connections'].map(what => {
+        const s = c.summary[what], noun = what.slice(0, -1);
+        return (s.matched ? `<span class="badge ok">${count(noun, s.matched)} matched</span>` : '')
+          + (s.different ? `<span class="badge warn">${count(noun, s.different)} different</span>` : '')
+          + (s.only_a ? `<span class="badge bad">${count(noun, s.only_a)} only in A</span>` : '')
+          + (s.only_b ? `<span class="badge bad">${count(noun, s.only_b)} only in B</span>` : '');
+      }).join('');
+  $('#cmp-explain').disabled = c.identical;
+
+  const element = (e) => e ? `${esc(e.name || '(no name)')}${e.actor ? `<br><span class="muted">${esc(e.actor)}</span>` : ''}` : '—';
+  const connection = (f) => f ? `${esc(f.source)} → ${esc(f.target)}${f.condition ? `<br><span class="muted">if ${esc(f.condition)}</span>` : ''}` : '—';
+  const actor = (x) => x ? esc(x.name) : '—';
+  const status = { matched: ['', 'Matched'], different: ['different', 'Different'], only_a: ['missing', 'Missing in B'], only_b: ['missing', 'Missing in A'] };
+  const value = (d, v) => v ? (d.field === 'type' ? esc(words(v)) : `“${esc(v)}”`) : 'none';
+  const detail = (d) => `${FIELDS[d.field]}: ${value(d, d.a)} → ${value(d, d.b)}`;
+
+  function table(rows, show, withType, withDetails) {
+    return `<table><tr><th>Status</th>${withType ? '<th>Type</th>' : ''}<th>Model A</th><th>Model B</th>${withDetails ? '<th>What differs (A → B)</th>' : ''}</tr>${
+      rows.map(r => {
+        const [cls, label] = status[r.status];
+        const ids = r.a?.id || r.b?.id ? ` data-a="${esc(r.a?.id || '')}" data-b="${esc(r.b?.id || '')}" tabindex="0"` : '';
+        return `<tr${ids}><td><span class="st ${cls}">${label}</span></td>${withType ? `<td class="muted">${esc(words((r.a || r.b).type))}</td>` : ''}
+          <td>${show(r.a)}</td><td>${show(r.b)}</td>${withDetails ? `<td>${r.differences.map(detail).join('<br>')}</td>` : ''}</tr>`;
+      }).join('')}</table>`;
+  }
+  const kinds = [['Elements', c.elements, element, true], ['Connections', c.connections, connection, false], ['Actors', c.actors, actor, false]];
+  const section = (matched) => kinds.map(([title, all, show, withType]) => {
+    const rows = all.filter(r => (r.status === 'matched') === matched);
+    return rows.length ? `<h3>${title} (${rows.length})</h3>${table(rows, show, withType, !matched)}` : '';
+  }).join('');
+  $('#cmp-lists').innerHTML = `
+    <div class="card"><h2>Mismatched</h2><p class="hint">Click a row to find it in the diagrams. Elements are paired by name and by their place in the process.</p>${section(false) || '<p class="muted">Nothing differs.</p>'}</div>
+    <div class="card"><h2>Matched</h2>${section(true) || '<p class="muted">Nothing matches.</p>'}</div>`;
+  document.querySelectorAll('#cmp-lists tr[data-a]').forEach(tr => {
+    tr.onclick = () => findInDiagrams(tr);
+    tr.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); findInDiagrams(tr); } };
+  });
+}
+
+// Outline the row's element in both diagrams and bring it into view.
+function findInDiagrams(tr) {
+  document.querySelectorAll('#cmp-lists tr.sel').forEach(x => x.classList.remove('sel'));
+  tr.classList.add('sel');
+  for (const side of ['a', 'b']) {
+    const v = diff.viewers[side], canvas = v.get('canvas'), registry = v.get('elementRegistry');
+    registry.filter(e => canvas.hasMarker(e, 'focus')).forEach(e => canvas.removeMarker(e, 'focus'));
+    const found = tr.dataset[side] && registry.get(tr.dataset[side]);
+    if (!found) continue;
+    canvas.zoom(Math.max(canvas.zoom(), 0.7));
+    canvas.scrollToElement(found, 80);
+    canvas.addMarker(found, 'focus');
+  }
+  $('#cmp-canvas-' + (tr.dataset.a ? 'a' : 'b')).scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+}
+
+$('#cmp-explain').onclick = async () => {
+  const asked = diff.shown; if (!asked) return;
+  const box = $('#cmp-explanation');
+  $('#cmp-explain').disabled = true;
+  box.innerHTML = DemoUI.notice('The AI is reading the differences…', 'busy');
+  let html;
+  try {
+    const { explanation, provider } = await post('/api/compare/explain', asked);
+    const badge = { high: 'bad', medium: 'warn', low: '' };
+    html = `<p>${esc(explanation.summary)}</p>${explanation.differences.length ? `<table><tr><th>Importance</th><th>Difference</th></tr>${
+      explanation.differences.map(d => `<tr><td><span class="badge ${badge[d.importance]}">${esc(d.importance)}</span></td><td><b>${esc(d.title)}</b><br>${esc(d.explanation)}</td></tr>`).join('')}</table>` : ''}
+      <p class="hint">Written by AI (${esc(provider)}) from the lists below; it can be wrong.</p>`;
+  } catch (err) { html = DemoUI.notice(`Could not explain the differences: ${err.message}`, 'error'); }
+  if (diff.shown !== asked) return;  // other models were compared meanwhile
+  box.innerHTML = html;
+  $('#cmp-explain').disabled = false;
+};
+
 $('#refresh').onclick = loadRuns;
-loadRuns();
-const presetRun = new URLSearchParams(location.search).get('run');   // deep link: /?run=<run_id>
-if (presetRun) openRun(presetRun);
+const preset = new URLSearchParams(location.search);   // deep links: /?run=<run_id>, /?compare=<run_id>,<run_id>
+const presetCompare = (preset.get('compare') || '').split(',');
+loadRuns().then(() => {
+  if (presetCompare.length !== 2) return;
+  showView('compare');
+  [$('#cmp-a').value, $('#cmp-b').value] = presetCompare;
+  if ($('#cmp-a').value && $('#cmp-b').value) compareModels();
+  else { loadRuns(); cmpSay('One of the models in the link is no longer stored.', 'warning'); }
+});
+if (preset.get('run')) openRun(preset.get('run'));
 
 
-function renderResources(r) {
+function renderResources(r, uploaded) {
   const actors = r.actors.length
     ? `<div class="chips">${r.actors.map(a=>`<span class="chip">🧑‍⚕️ ${esc(a)}</span>`).join('')}</div>`
     : '<span class="muted">none detected</span>';
@@ -334,32 +877,32 @@ function renderResources(r) {
     <details ${r.decisions.length===1?'open':''} style="margin-top:8px">
       <summary>DMN · ${esc(d.name)}</summary>
       <table style="margin-top:6px">
-        <tr>${d.inputs.map(i=>`<th>${esc(i)}</th>`).join('')}<th>result</th></tr>
+        <tr>${d.inputs.map(i=>`<th>${esc(i)}${d.units?.[i] ? ` (${esc(d.units[i])})` : ''}</th>`).join('')}<th>result</th></tr>
         ${d.rules.map(rule=>`<tr>${d.inputs.map(i=>`<td>${esc(rule.inputs[i]||'-')}</td>`).join('')}<td><b>${esc(rule.output)}</b></td></tr>`).join('')}
       </table>
     </details>`).join('');
 
   $('#resources').innerHTML = `
     <div class="card">
-      <h2>Extracted resources</h2>
-      <p class="muted" style="margin-top:-4px">${r.counts.evidence} evidence items · ${r.counts.elements} elements · ${r.counts.relations} relations</p>
+      <h2>${uploaded ? 'Contents of the diagram' : 'Extracted resources'}</h2>
+      <p class="muted" style="margin-top:-4px">${uploaded ? '' : r.counts.evidence + ' evidence items · '}${r.counts.elements} elements · ${r.counts.relations} relations</p>
       <h2 style="margin-top:14px">Actors / lanes</h2>${actors}
     </div>
-    <div class="grid2">
+    <div class="${uploaded ? 'col' : 'grid2'}">
       <div class="card">
         <h2>Process elements</h2>
         <table><tr><th>Type</th><th>Name</th><th>Actor</th><th>Conditions</th></tr>${elementRows}</table>
       </div>
-      <div class="card">
+      ${uploaded ? '' : `<div class="card">
         <h2>Terminology grounding</h2>
         ${termRows ? `<table><tr><th>Term</th><th>Normalized</th><th>Ontology</th><th>Match</th></tr>${termRows}</table>` : '<span class="muted">no terms mapped</span>'}
         ${decisions}
-      </div>
+      </div>`}
     </div>
-    <div class="card">
+    ${uploaded ? '' : `<div class="card">
       <h2>Evidence (source-anchored)</h2>
       <table><tr><th>ID</th><th>Section</th><th>Statement</th></tr>${evidenceRows}</table>
-    </div>`;
+    </div>`}`;
 }
 </script>
 </body>

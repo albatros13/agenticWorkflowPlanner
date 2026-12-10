@@ -23,8 +23,11 @@ from pm4py.objects.petri_net import semantics
 from pm4py.objects.petri_net.importer.variants.pnml import import_net_from_string
 from pm4py.objects.petri_net.obj import Marking, PetriNet
 
+from ..bpmn_converter import COLLAPSED
 from ..config import Limits
+from ..exporters import SUBPROCESS_TAG, TOOL
 from ..net_validation import check_soundness, structural_findings
+from ..schemas import Finding, Severity
 
 
 class PnmlError(ValueError):
@@ -67,6 +70,9 @@ def parse_pnml(text: str | bytes, *, max_bytes: int | None = None) -> ParsedNet:
 
     positions: dict[str, tuple[float, float]] = {}
     final_declared = any(_local(el.tag) == "finalmarkings" for el in root.iter())
+    collapsed = {el.get("id") for el in root.iter() if _local(el.tag) == "transition" and any(
+        _local(note.tag) == "toolspecific" and note.get("tool") == TOOL
+        and any(_local(c.tag) == SUBPROCESS_TAG for c in note) for note in el)}
     for el in root.iter():
         if _local(el.tag) in ("place", "transition") and el.get("id"):
             for g in el:
@@ -84,6 +90,9 @@ def parse_pnml(text: str | bytes, *, max_bytes: int | None = None) -> ParsedNet:
         raise PnmlError(f"PM4Py could not import the net: {exc}") from exc
     if not net.places and not net.transitions:
         raise PnmlError("the PNML contains no places or transitions")
+    for t in net.transitions:
+        if t.name in collapsed:
+            t.properties[COLLAPSED] = True
     return ParsedNet(net=net, initial=im, final=fm, positions=positions, final_declared=final_declared)
 
 
@@ -161,6 +170,14 @@ def build_view(parsed: ParsedNet, marking: dict[str, int] | None = None, *, rank
     }
     if analyze:
         view["findings"] = [f.model_dump(mode="json") for f in structural_findings(net, parsed.initial, parsed.final)]
+        subprocesses = [t for t in transitions if t.properties.get(COLLAPSED)]
+        if subprocesses:
+            names = ", ".join(f"“{_label(t)}”" for t in subprocesses)
+            view["findings"].append(Finding(
+                severity=Severity.warning, code="subprocess_as_task", element_ids=[t.name for t in subprocesses],
+                message=f"Not an accurate model of the process: sub-processes are shown as single tasks ({names}). "
+                        "Steps inside them, if any, and repetitions are left out, and validation does not "
+                        "cover them.").model_dump(mode="json"))
         if not final:
             view["soundness"] = {"verdict": "not_checked",
                                  "detail": "The PNML has no final marking, so soundness is undefined."}
@@ -192,7 +209,18 @@ def _tokens(n: int) -> str:
     return str(n)
 
 
-def to_dot(parsed: ParsedNet, marking: Marking, enabled: set[str], *, rankdir: str = "LR") -> str:
+# How the differences between two nets are coloured: line, fill.
+_MARKS = {"missing": ("#dc2626", "#fee2e2"), "different": ("#ea580c", "#ffedd5")}
+
+
+def sorted_arcs(net: PetriNet) -> list[PetriNet.Arc]:
+    return sorted(net.arcs, key=lambda a: (a.source.name, a.target.name))
+
+
+def to_dot(parsed: ParsedNet, marking: Marking, enabled: set[str], *, rankdir: str = "LR",
+           marks: dict | None = None) -> str:
+    """``marks`` colours nodes (``"p:<id>"`` / ``"t:<id>"``) and arcs (``(source, target)`` of those):
+    ``missing`` or ``different``."""
     net = parsed.net
     tokens = {p.name: n for p, n in marking.items()}
     final = {p.name for p in parsed.final}
@@ -204,6 +232,9 @@ def to_dot(parsed: ParsedNet, marking: Marking, enabled: set[str], *, rankdir: s
         lines.append(f"  graph [rankdir={'TB' if rankdir == 'TB' else 'LR'}, nodesep=0.35, ranksep=0.45];")
     lines.append('  node [fontname="Helvetica", fontsize=11]; edge [arrowsize=0.7, color="#475569"];')
 
+    line = {k: _MARKS[v][0] for k, v in (marks or {}).items()}
+    fill = {k: _MARKS[v][1] for k, v in (marks or {}).items()}
+
     def pos(xml_id: str) -> str:
         if not pinned:
             return ""
@@ -211,27 +242,37 @@ def to_dot(parsed: ParsedNet, marking: Marking, enabled: set[str], *, rankdir: s
         return f', pos="{x:g},{-y:g}!"'
 
     for i, p in enumerate(sorted(net.places, key=lambda p: p.name)):
-        n = tokens.get(p.name, 0)
+        n, key = tokens.get(p.name, 0), "p:" + p.name
+        style = f"style=filled, fillcolor={_q(fill[key])}, " if key in fill else ""
         lines.append(
             f"  {_q('p:' + p.name)} [id={_q(f'p{i}')}, shape=circle, fixedsize=true, width=0.5, "
             f"label={_q(_tokens(n))}, fontsize={11 if n > 4 else 13}, xlabel={_q(_place_label(p))}, "
-            f"peripheries={2 if p.name in final else 1}, color=\"#1e293b\", "
+            f"peripheries={2 if p.name in final else 1}, color={_q(line.get(key, '#1e293b'))}, {style}"
             f"tooltip={_q(f'place {_place_label(p)}: {n} token(s)')}{pos(p.name)}];")
     for i, t in enumerate(sorted(net.transitions, key=lambda t: t.name)):
-        on = t.name in enabled
-        common = f"id={_q(f't{i}')}, tooltip={_q(('silent ' if t.label is None else '') + 'transition ' + _label(t) + (' (enabled, click to fire)' if on else ''))}"
+        on, key = t.name in enabled, "t:" + t.name
+        subprocess = bool(t.properties.get(COLLAPSED))
+        hint = " (stands for a sub-process)" if subprocess else ""
+        common = f"id={_q(f't{i}')}, tooltip={_q(('silent ' if t.label is None else '') + 'transition ' + _label(t) + hint + (' (enabled, click to fire)' if on else ''))}"
         if t.label is None:
             lines.append(f"  {_q('t:' + t.name)} [{common}, shape=box, label=\"\", width=0.12, height=0.45, "
-                         f"style=filled, fillcolor={_q('#15803d' if on else '#111827')}, "
-                         f"color={_q('#15803d' if on else '#111827')}{pos(t.name)}];")
+                         f"style=filled, fillcolor={_q(line.get(key, '#15803d' if on else '#111827'))}, "
+                         f"color={_q(line.get(key, '#15803d' if on else '#111827'))}{pos(t.name)}];")
         else:
-            lines.append(f"  {_q('t:' + t.name)} [{common}, shape=box, label={_q(_label(t))}, style=\"filled,rounded\", "
-                         f"fillcolor={_q('#dcfce7' if on else '#ffffff')}, color={_q('#15803d' if on else '#1e293b')}, "
+            lines.append(f"  {_q('t:' + t.name)} [{common}, shape=box, label={_q(_label(t) + (chr(10) + '(sub-process)' if subprocess else ''))}, "
+                         f"peripheries={2 if subprocess else 1}, style=\"filled,rounded\", "
+                         f"fillcolor={_q(fill.get(key, '#dcfce7' if on else '#ffffff'))}, "
+                         f"color={_q(line.get(key, '#15803d' if on else '#1e293b'))}, "
                          f"penwidth={2 if on else 1}, margin=\"0.12,0.06\"{pos(t.name)}];")
-    for a in sorted(net.arcs, key=lambda a: (a.source.name, a.target.name)):
+    for i, a in enumerate(sorted_arcs(net)):
         src = ("p:" if isinstance(a.source, PetriNet.Place) else "t:") + a.source.name
         dst = ("p:" if isinstance(a.target, PetriNet.Place) else "t:") + a.target.name
-        label = f" [label={_q(a.weight)}]" if a.weight != 1 else ""
+        attributes = [f"label={_q(a.weight)}"] if a.weight != 1 else []
+        if marks is not None:
+            attributes.append(f"id={_q(f'a{i}')}")
+            if (src, dst) in line:
+                attributes.append(f"color={_q(line[src, dst])}, penwidth=2")
+        label = f" [{', '.join(attributes)}]" if attributes else ""
         lines.append(f"  {_q(src)} -> {_q(dst)}{label};")
     lines.append("}")
     return "\n".join(lines) + "\n"

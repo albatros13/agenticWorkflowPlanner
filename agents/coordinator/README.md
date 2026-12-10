@@ -25,6 +25,7 @@ Explicit commands for other tasks take precedence and pause that conversation.
 | `new_project` | Creates a project; with a description it moves to `DESCRIPTION_DRAFTED`. Similar projects are offered first. | — |
 | `engineer_process` | Models a description as BPMN, or refines the model (`createModel` / `refineModel`). Without a project, one is created from the description. The BPMN is copied to the shared hand-off area. | `text_to_bpmn` |
 | `generate_petri_net` | Builds a workflow Petri net. Source order: attached BPMN → description in the message (`Petri net for: …`) → the project's BPMN model → the project's description. A derived view: recorded in the history, no state change. Blocking ambiguities come back as questions. | `petri_net_generator` |
+| `generate_petriflow` | Makes a Petriflow model of the attached BPMN, else of the project's BPMN model. Recorded in the history only. | `petriflow_generator` |
 | `verify_eflint` | Verifies the process against an eFLINT specification (see below). | `eflint_verifier` (+ `petri_net_generator`) |
 | `verify_model` | Delegates to `verify_eflint` when the project has an eFLINT spec; otherwise it is state-gated and reports that no verification agent is available. | — |
 | `generate_eflint` | Formalises a regulation as eFLINT. Source order: pasted document → text after a colon → named library document → the message itself if long. A spec that passes its checks becomes the project's spec for `verify_eflint`; one that needs review never replaces it. Replacing the stored spec revises the project like an import or edit (back to `MODEL_IN_PROGRESS`), so earlier verification no longer applies; retired projects are refused. | `text_to_eflint` |
@@ -202,7 +203,7 @@ INTENT_CAPTURED → DESCRIPTION_DRAFTED → MODEL_IN_PROGRESS → MODEL_READY_FO
 ```
 
 `deleteProject` and `reviseDescription` apply from any state. Every response reports the current
-`state` and its `allowed_actions`. See `todo/coordinator/PROJECT_STATE_MANAGEMENT.md`.
+`state` and its `allowed_actions`. See `docs/planning-instructions/coordinator/PROJECT_STATE_MANAGEMENT.md`.
 
 ## Code layout
 

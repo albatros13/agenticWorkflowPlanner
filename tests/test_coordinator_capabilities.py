@@ -325,7 +325,7 @@ def test_built_coordinator_registers_every_agent(tmp_path, monkeypatch):
     monkeypatch.setattr("agents.coordinator.factory.load_dotenv", lambda: None)
 
     coord = build_coordinator(store=JsonProjectStore(tmp_path))
-    assert set(coord.registry.names()) == {"text_to_bpmn", "regulatory_docs", "petri_net_generator",
+    assert set(coord.registry.names()) == {"text_to_bpmn", "regulatory_docs", "petri_net_generator", "petriflow_generator",
                                            "text_to_eflint", "eflint_verifier", "qualification_proposer", "eflint_property_author"}
     reply = coord.handle_message(USER, "what can you do?").reply
     assert "search vectors (regulatory_docs)" in reply and "verify eflint (eflint_verifier)" in reply

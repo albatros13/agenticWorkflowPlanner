@@ -1,0 +1,19 @@
+# Standalone project for the Petriflow generator agent.
+#
+#     cd agents/petriflow_generator
+#     uv sync
+#     uv run uvicorn agents.petriflow_generator.service:app --port 8220
+#
+# The dependency set is defined once in the root pyproject's `petriflow_generator` extra.
+[project]
+name = "petriflow-generator-agent"
+version = "0.1.0"
+description = "Generates Petriflow models (Petri nets with roles and forms) from BPMN 2.0 XML."
+requires-python = ">=3.11"
+dependencies = ["agentic-workflow-planner[petriflow_generator]"]
+
+[tool.uv.sources]
+agentic-workflow-planner = { path = "../..", editable = true }
+
+[tool.uv]
+package = false

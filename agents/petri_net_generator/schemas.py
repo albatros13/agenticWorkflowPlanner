@@ -42,6 +42,7 @@ class GenerateRequest(BaseModel):
     bpmn_xml: str | None = None
     text_to_bpmn_ir: dict[str, Any] | None = None
     model_name: str | None = None
+    source_run_id: str | None = None  # the text_to_bpmn run that the input comes from
     output_formats: list[Literal["pnml", "dot"]] = Field(default_factory=lambda: ["pnml"])
     check_soundness: bool = True
 
@@ -90,3 +91,6 @@ class GenerateResponse(BaseModel):
     pnml: str | None = None
     pnml_ref: str | None = None  # run_id under the agent's private storage
     dot: str | None = None
+    # Where the net comes from: the text_to_bpmn run, if known, and a hash of its BPMN XML.
+    source_run_id: str | None = None
+    source_sha256: str | None = None

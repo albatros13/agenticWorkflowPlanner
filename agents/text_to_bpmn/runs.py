@@ -20,6 +20,7 @@ from pathlib import Path
 
 from agents.runs import delete_run as _delete_run, is_run_id, runs_root
 
+from .compare import read_bpmn
 from .pipeline.bpmn.model import build_graph
 from .pipeline.evidence.models import EvidenceSet
 from .pipeline.ir.models import Process
@@ -57,6 +58,36 @@ def _run_path(run_id: str, root: Path | None) -> Path:
     return run
 
 
+def display_name(run: Path) -> str:
+    """What the run's model is called: the name given when it was cloned, else that of the process."""
+    for artifact in ("origin", "ir"):
+        data = (_artifact(run, artifact) or {}).get("data")
+        if isinstance(data, dict) and data.get("name"):
+            return data["name"]
+    return ""
+
+
+def is_uploaded(bpmn: dict) -> bool:
+    """Whether the model (its artifact record) was uploaded, so that there is nothing but the BPMN."""
+    return (bpmn.get("meta") or {}).get("source") == "upload"
+
+
+_TYPES = {"start event": "Start", "end event": "End", "event": "Event", "gateway": "Gateway", "activity": "Task"}
+
+
+def bpmn_resources(bpmn_xml: str) -> dict:
+    """The resources of a model that there is only BPMN of, in the shape of ``build_resources``."""
+    model = read_bpmn(bpmn_xml)
+    return {
+        "actors": model.actors, "evidence": [], "terminology": [], "decisions": [],
+        "elements": [{"id": n.id, "type": _TYPES[n.group], "name": n.name, "actor": n.actor, "status": "",
+                      "gateway_kind": n.kind.removesuffix("Gateway") if n.group == "gateway" else None,
+                      "thresholds": [], "temporal": [], "evidence_refs": []} for n in model.nodes.values()],
+        "counts": {"evidence": 0, "elements": len(model.nodes), "relations": len(model.flows),
+                   "nodes": len(model.nodes), "flows": len(model.flows)},
+    }
+
+
 def list_runs(root: Path | None = None) -> list[dict]:
     """Stored runs that have a BPMN model, newest first."""
     root = root or runs_dir()
@@ -68,20 +99,32 @@ def list_runs(root: Path | None = None) -> list[dict]:
         if not bpmn:
             continue
         meta = bpmn.get("meta") or {}
-        ir = (_artifact(run, "ir") or {}).get("data") or {}
         doc = (_artifact(run, "document") or {}).get("data") or {}
         rows.append({
             "run_id": run.name,
             "saved_at": bpmn.get("saved_at", ""),
-            "process_name": ir.get("name", "") if isinstance(ir, dict) else "",
+            "process_name": display_name(run),
             "source_document": doc.get("source_document", "") if isinstance(doc, dict) else "",
             "provider": meta.get("provider", ""),
+            "uploaded": is_uploaded(bpmn),
             "nodes": meta.get("n_nodes"),
             "flows": meta.get("n_flows"),
+            "versions": len((_artifact(run, "history") or {}).get("versions") or [1]),
             "has_dmn": (run / "dmn.json").is_file(),
         })
     rows.sort(key=lambda r: r["saved_at"], reverse=True)
     return rows
+
+
+def load_model(run_id: str, root: Path | None = None) -> dict:
+    """Just the BPMN model of a stored run: ``{run_id, process_name, saved_at, bpmn_xml}``."""
+    run = _run_path(run_id, root)
+    bpmn = _artifact(run, "bpmn") or {}
+    xml = bpmn.get("data")
+    if not isinstance(xml, str) or not xml.strip():
+        raise RunNotFoundError(f"run {run_id!r} has an empty or unreadable BPMN artifact")
+    return {"run_id": run.name, "process_name": display_name(run),
+            "saved_at": bpmn.get("saved_at", ""), "bpmn_xml": xml}
 
 
 def load_run(run_id: str, root: Path | None = None) -> dict:
@@ -107,6 +150,28 @@ def load_run(run_id: str, root: Path | None = None) -> dict:
                             f"{type(exc).__name__}: {str(exc).splitlines()[0][:200]}")
             return None
 
+    doc = (_artifact(run, "document") or {}).get("data") or {}
+    uploaded = is_uploaded(bpmn)
+    resources = bpmn_resources(bpmn_xml) if uploaded else _resources(model, warnings)
+    return {
+        "run_id": run.name,
+        "provider": (bpmn.get("meta") or {}).get("provider", ""),
+        "uploaded": uploaded,
+        "bpmn_xml": bpmn_xml,
+        "dmn_xml": dmn_xml,
+        "resources": resources,
+        "validation": build_validation(bpmn_xml, dmn_xml),
+        "stored": True,
+        "saved_at": bpmn.get("saved_at", ""),
+        "process_name": display_name(run),
+        "source_text": doc.get("text", "") if isinstance(doc, dict) else "",
+        "source_document": doc.get("source_document", "") if isinstance(doc, dict) else "",
+        "warnings": warnings,
+    }
+
+
+def _resources(model, warnings: list[str]) -> dict:
+    """The resources of a generated model, from the artifacts that ``model(name, parse)`` reads."""
     evidence = model("evidence", EvidenceSet.model_validate)
     process = model("ir", Process.model_validate)
     annotations = model("terminology", lambda d: [TerminologyAnnotation.model_validate(a) for a in d])
@@ -118,28 +183,12 @@ def load_run(run_id: str, root: Path | None = None) -> dict:
         except Exception as exc:
             warnings.append(f"the process graph could not be rebuilt from ir.json: {type(exc).__name__}: {exc}")
 
-    resources = build_resources(
+    return build_resources(
         evidence or EvidenceSet.model_construct(items=[]),
         process or _EmptyProcess(),
         annotations or [],
         _Model(graph) if graph is not None else _Model(None),
     )
-
-    doc = (_artifact(run, "document") or {}).get("data") or {}
-    return {
-        "run_id": run.name,
-        "provider": (bpmn.get("meta") or {}).get("provider", ""),
-        "bpmn_xml": bpmn_xml,
-        "dmn_xml": dmn_xml,
-        "resources": resources,
-        "validation": build_validation(bpmn_xml, dmn_xml),
-        "stored": True,
-        "saved_at": bpmn.get("saved_at", ""),
-        "process_name": process.name if process is not None else "",
-        "source_text": doc.get("text", "") if isinstance(doc, dict) else "",
-        "source_document": doc.get("source_document", "") if isinstance(doc, dict) else "",
-        "warnings": warnings,
-    }
 
 
 def delete_run(run_id: str, root: Path | None = None) -> None:

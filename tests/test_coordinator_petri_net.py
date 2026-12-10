@@ -136,9 +136,15 @@ def test_blocking_ambiguity_is_relayed_as_a_question(tmp_path):
 
 
 def test_unsupported_bpmn_is_reported(tmp_path):
-    resp = build(tmp_path).handle_message(USER, "Petri net: " + MINIMAL.replace("<task", "<subProcess"))
+    resp = build(tmp_path).handle_message(USER, "Petri net: " + MINIMAL.replace("<task", "<intermediateCatchEvent"))
     assert resp.needs_input and not resp.agent_result.ok
     assert "unsupported_bpmn_element" in resp.reply
+
+
+def test_subprocess_is_converted_with_a_warning(tmp_path):
+    resp = build(tmp_path).handle_message(USER, "Petri net: " + MINIMAL.replace("<task", "<subProcess"))
+    assert resp.agent_result.ok and not resp.needs_input
+    assert "not an accurate model" in resp.reply
 
 
 def test_missing_source_asks_for_input(tmp_path):

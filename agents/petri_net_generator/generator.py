@@ -4,6 +4,7 @@ Kept free of transport concerns so it is testable without the HTTP service or th
 """
 from __future__ import annotations
 
+import hashlib
 import json
 from pathlib import Path
 from typing import Callable
@@ -30,6 +31,10 @@ from .schemas import (
 )
 
 EXPORTERS: dict[str, NetExporter] = {"pnml": to_pnml, "dot": to_dot}
+
+
+def sha256(text: str) -> str:
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
 def _failed(request: GenerateRequest, *errors: Finding, **extra) -> GenerateResponse:
@@ -60,6 +65,7 @@ def generate(
 
     ir: ProcessIR | None = None
     warnings: list[Finding] = []
+    source_sha256: str | None = None
     try:
         if request.input_type in (InputType.text, InputType.ir):
             if request.input_type == InputType.text:
@@ -86,6 +92,8 @@ def generate(
             process_name = ir.process_name or net.name
         else:
             bpmn_xml = request.bpmn_xml
+            if bpmn_xml:
+                source_sha256 = sha256(bpmn_xml)
             if request.input_type == InputType.text_to_bpmn_ir:
                 from agents.text_to_bpmn.pipeline.bpmn.compiler import BpmnCompiler  # noqa: PLC0415
                 from agents.text_to_bpmn.pipeline.ir.models import Process  # noqa: PLC0415
@@ -131,6 +139,8 @@ def generate(
         warnings=warnings,
         errors=[f for f in findings if f.severity == Severity.error],
         ir=ir.model_dump(mode="json") if ir else None,
+        source_run_id=request.source_run_id,
+        source_sha256=source_sha256,
     )
 
     pnml = to_pnml(net, im, fm)

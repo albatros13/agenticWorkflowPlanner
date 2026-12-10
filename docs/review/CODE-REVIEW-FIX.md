@@ -1,6 +1,6 @@
 # Code review — fixes
 
-*Date: 2026-11-09 · Follows up [`docs/planning-instructions/CODE-REVIEW.md`](../planning-instructions/CODE-REVIEW.md). The item ids (B1…, R1…, P1…) refer to that review.*
+*Date: 2026-11-09 · Follows up [`CODE-REVIEW.md`](CODE-REVIEW.md). The item ids (B1…, R1…, P1…) refer to that review.*
 
 ## Result
 

@@ -64,7 +64,7 @@ def logic_schema() -> dict:
                         "operator": {"type": "string"},
                         "value": {"type": "number"},
                         "value_high": {"type": "number"},
-                        "unit": {"type": "string"},
+                        "unit": {"type": "string", "description": "of value, as the source writes it (%, ng/mL); omit if it has none"},
                     },
                     "required": ["measure", "operator", "value"],
                 },

@@ -1,42 +1,10 @@
 # Implementation Plan — Guideline-to-BPMN Agent
 
-Derived from `todo/guideline_to_bpmn_agent_implementation.md`, adapted to the existing
+Derived from [`OVERVIEW.md`](OVERVIEW.md), adapted to the existing
 `agenticWorkflowPlanner` repository (FastAPI + Pydantic v2, Anthropic/OpenAI clients,
 Qdrant/Neo4j credentials already in `.env`).
 
-## Progress
-
-- ✅ **Phase 0 — Foundation**: `src/` package; `config.py` (versions, secret redaction, `.env`
-  loader); swappable `LLMProvider` (`llm/` with scripted-mock + lazy Anthropic/OpenAI adapters +
-  factory); versioned `ArtifactStore` that `require()`s upstream artifacts; `content_provider.py`
-  (unblocks the existing `api/anthropic_client.py` import); `pyproject.toml` with optional-dep
-  groups. Mocked-LLM smoke test passes end-to-end.
-- ✅ **Phase 1 — Ingestion + evidence**: structure-preserving `MarkdownLoader` (+ line locations),
-  lazy `PdfLoader`, section-aware `SemanticChunker`; retrieval interface with offline
-  `InMemoryEvidenceIndex` (TF-IDF) + lazy `QdrantEvidenceIndex`; `EvidenceExtractor` (Pass A) that
-  anchors every item to a real chunk and rejects unanchored evidence. Six fixture cases + retrieval
-  tests.
-- ✅ **Phase 2 — IR**: `ir/enums.py` (element/relation/gateway types + `EXPLICIT/DERIVED/INFERRED/
-  AMBIGUOUS/MISSING`), `ir/models.py` (`Element`/`Relation`/`Process`, `Threshold`,
-  `TemporalConstraint`) with validators: invalid types, missing-evidence, malformed-gateway, and
-  dangling-relation rejection; JSON round-trip preserves semantics.
-- ✅ **Phase 3 — Semantic extraction (Pass B)**: versioned prompts (`prompts/`) separate from logic;
-  `ProcessLogicInterpreter` builds the validated IR from evidence and rejects unknown evidence refs.
-- ✅ **Phase 4 — Terminology grounding**: configurable `config/terminology.json`,
-  `TerminologyResolver` that annotates without altering wording, keeps source forms, and flags
-  low-confidence matches reviewable.
-- ✅ **Phase 5 — Deterministic BPMN + DMN compilation**: `src/bpmn/` lowers the IR to a control-flow
-  graph and serializes BPMN 2.0 with `lxml` (stable ids, explicit gateway semantics, actor lanes +
-  pool, full DI auto-layout). Thresholded `Decision`s expand into a `businessRuleTask` linked (via
-  `extensionElements`) to a generated DMN 1.3 decision table (`src/dmn/`) with FEEL unary tests.
-  `src/validation/schema.py` validates against the **bundled OMG BPMN 2.0 / DMN 1.3 XSDs**
-  (`schemas/`), plus round-trip parse and a graph-connectivity check. Compilation wired into the
-  pipeline as stage 5 (`compile_bpmn`). Scope note: control-flow subset only (DataObject/Message
-  artifacts deferred to later phases).
-
-Tests: `pytest -q` → **46 passed** (offline, no API keys). Run: `pip install -e .[dev,bpmn]` then
-`pytest`. Next up: **Phase 6 — structural + coverage validation** (Steps 7–8).
-
+Phases 0–5 are implemented; [`PROGRESS.md`](PROGRESS.md) describes what was built.
 
 ## Guiding principle (non-negotiable)
 

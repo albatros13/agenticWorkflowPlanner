@@ -15,6 +15,7 @@ from agents.eflint_property_author.agent import EflintPropertyAuthor
 from agents.eflint_verifier.agent import EflintVerifierHandler
 from agents.paths import AGENTS_CONFIG, PROJECT_STATES_CONFIG
 from agents.petri_net_generator.agent import PetriNetGeneratorHandler
+from agents.petriflow_generator.agent import PetriflowGeneratorHandler
 from agents.regulatory_docs.agent import RegulatoryDocsHandler
 from agents.text_to_bpmn.agent import TextToBpmnHandler
 from agents.text_to_bpmn.pipeline.config import load_dotenv
@@ -62,6 +63,7 @@ def build_coordinator(
         "eflint_property_author": EflintPropertyAuthor(),
         "text_to_bpmn": TextToBpmnHandler(),
         "petri_net_generator": PetriNetGeneratorHandler(),  # PM4Py loads lazily on first use
+        "petriflow_generator": PetriflowGeneratorHandler(),
         "text_to_eflint": TextToEflintHandler(),  # LLM provider resolved per request
         "regulatory_docs": RegulatoryDocsHandler(),  # library, embedder and Qdrant load lazily
         # Client of the external eFLINT model-checking service (EFLINT_VERIFIER_URL, default :8100).

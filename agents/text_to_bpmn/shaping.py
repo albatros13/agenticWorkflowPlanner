@@ -96,6 +96,7 @@ def build_resources(evidence, process, annotations, model) -> dict:
                 "id": d.id,
                 "name": d.name,
                 "inputs": d.inputs,
+                "units": d.units,
                 "rules": [{"inputs": r.inputs, "output": r.output} for r in d.rules],
             }
             for d in model.graph.decisions

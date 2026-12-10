@@ -4,7 +4,7 @@
 target architecture, the new module layout, and a phased migration. Review and adjust before we
 touch code.
 
-Related: [`todo/IMPLEMENTATION_PLAN.md`](./IMPLEMENTATION_PLAN.md) already anticipates an
+Related: the [text→BPMN plan](../text_to_bpmn/IMPLEMENTATION_PLAN.md) already anticipates an
 "orchestrator agent that delegates to specialized sub-agents". This plan makes that concrete and
 adds two new responsibilities the current design does not yet cover: **user-project management**
 and a **semantic cache** for finding existing/similar projects.

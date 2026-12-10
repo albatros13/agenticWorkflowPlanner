@@ -1,0 +1,277 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<pnml>
+  <net id="FRAME AI Agent for ICP-Adherence in Prostate Cancer / BPH – Process Model" type="http://www.pnml.org/version-2009/grammar/pnmlcoremodel">
+    <name>
+      <text>FRAME AI Agent for ICP-Adherence in Prostate Cancer / BPH – Process Model</text>
+    </name>
+    <page id="page0">
+      <place id="R16">
+        <name>
+          <text>R16</text>
+        </name>
+      </place>
+      <place id="R17">
+        <name>
+          <text>R17</text>
+        </name>
+      </place>
+      <place id="ent_A02">
+        <name>
+          <text>ent_A02</text>
+        </name>
+      </place>
+      <place id="ent_A03">
+        <name>
+          <text>ent_A03</text>
+        </name>
+      </place>
+      <place id="ent_A04">
+        <name>
+          <text>ent_A04</text>
+        </name>
+      </place>
+      <place id="ent_A06">
+        <name>
+          <text>ent_A06</text>
+        </name>
+      </place>
+      <place id="ent_A07">
+        <name>
+          <text>ent_A07</text>
+        </name>
+      </place>
+      <place id="ent_A12">
+        <name>
+          <text>ent_A12</text>
+        </name>
+      </place>
+      <place id="ent_A13">
+        <name>
+          <text>ent_A13</text>
+        </name>
+      </place>
+      <place id="ent_A14">
+        <name>
+          <text>ent_A14</text>
+        </name>
+      </place>
+      <place id="ent_A15">
+        <name>
+          <text>ent_A15</text>
+        </name>
+      </place>
+      <place id="ent_A16">
+        <name>
+          <text>ent_A16</text>
+        </name>
+      </place>
+      <place id="ent_D02">
+        <name>
+          <text>ent_D02</text>
+        </name>
+      </place>
+      <place id="exi_D01">
+        <name>
+          <text>exi_D01</text>
+        </name>
+      </place>
+      <place id="exi_D02">
+        <name>
+          <text>exi_D02</text>
+        </name>
+      </place>
+      <place id="exi_GW01">
+        <name>
+          <text>exi_GW01</text>
+        </name>
+      </place>
+      <place id="exi_GW02">
+        <name>
+          <text>exi_GW02</text>
+        </name>
+      </place>
+      <place id="sink">
+        <name>
+          <text>sink</text>
+        </name>
+      </place>
+      <place id="source">
+        <name>
+          <text>source</text>
+        </name>
+        <initialMarking>
+          <text>1</text>
+        </initialMarking>
+      </place>
+      <transition id="A01">
+        <name>
+          <text>GP Initial Assessment (Pre-Referral)</text>
+        </name>
+      </transition>
+      <transition id="A02">
+        <name>
+          <text>Retrieve Patient Clinical Record from HUVM Platform</text>
+        </name>
+      </transition>
+      <transition id="A03">
+        <name>
+          <text>Load Synthetic Patient Data (OMOP CDM v5.4)</text>
+        </name>
+      </transition>
+      <transition id="A04">
+        <name>
+          <text>Ingest ICP Reference Knowledge via RAG</text>
+        </name>
+      </transition>
+      <transition id="A05">
+        <name>
+          <text>Scenario 3 – Incomplete-Information Self-Reflection</text>
+        </name>
+        <toolspecific tool="AgenticWorkflowPlanner" version="1.0">
+          <subProcess/>
+        </toolspecific>
+      </transition>
+      <transition id="A06">
+        <name>
+          <text>Scenario 1 – Patient Position Summarisation</text>
+        </name>
+        <toolspecific tool="AgenticWorkflowPlanner" version="1.0">
+          <subProcess/>
+        </toolspecific>
+      </transition>
+      <transition id="A07">
+        <name>
+          <text>Scenario 2 – Next-Step Suggestion</text>
+        </name>
+        <toolspecific tool="AgenticWorkflowPlanner" version="1.0">
+          <subProcess/>
+        </toolspecific>
+      </transition>
+      <transition id="A08">
+        <name>
+          <text>Present Decision-Support Output to Healthcare Professional</text>
+        </name>
+      </transition>
+      <transition id="A09">
+        <name>
+          <text>Order Further Diagnostic Tests</text>
+        </name>
+      </transition>
+      <transition id="A10">
+        <name>
+          <text>BPH Treatment Pathway</text>
+        </name>
+        <toolspecific tool="AgenticWorkflowPlanner" version="1.0">
+          <subProcess/>
+        </toolspecific>
+      </transition>
+      <transition id="A11">
+        <name>
+          <text>Prostate Cancer Extension Study</text>
+        </name>
+      </transition>
+      <transition id="A12">
+        <name>
+          <text>Prostate Cancer Treatment Selection</text>
+        </name>
+        <toolspecific tool="AgenticWorkflowPlanner" version="1.0">
+          <subProcess/>
+        </toolspecific>
+      </transition>
+      <transition id="A13">
+        <name>
+          <text>Scenario 2 Validation by Clinical Experts</text>
+        </name>
+      </transition>
+      <transition id="A14">
+        <name>
+          <text>Capture Functional &amp; Non-Functional Properties (LLM-Assisted Discovery)</text>
+        </name>
+      </transition>
+      <transition id="A15">
+        <name>
+          <text>Human-in-the-Loop Review &amp; Override</text>
+        </name>
+      </transition>
+      <transition id="A16">
+        <name>
+          <text>Retrospective In-Silico Validation</text>
+        </name>
+      </transition>
+      <transition id="D02">
+        <name>
+          <text>D02</text>
+        </name>
+        <toolspecific tool="ProM" version="6.4" activity="$invisible$" localNodeID="D02"/>
+      </transition>
+      <transition id="sfl_R13">
+        <name>
+          <text>sfl_R13</text>
+        </name>
+        <toolspecific tool="ProM" version="6.4" activity="$invisible$" localNodeID="sfl_R13"/>
+      </transition>
+      <transition id="sfl_R21">
+        <name>
+          <text>sfl_R21</text>
+        </name>
+        <toolspecific tool="ProM" version="6.4" activity="$invisible$" localNodeID="sfl_R21"/>
+      </transition>
+      <transition id="tau1">
+        <name>
+          <text>tau1</text>
+        </name>
+        <toolspecific tool="ProM" version="6.4" activity="$invisible$" localNodeID="tau1"/>
+      </transition>
+      <arc id="a1" source="A01" target="ent_A02"/>
+      <arc id="a2" source="A02" target="ent_A03"/>
+      <arc id="a3" source="A03" target="ent_A04"/>
+      <arc id="a4" source="A04" target="exi_GW01"/>
+      <arc id="a5" source="A05" target="exi_GW02"/>
+      <arc id="a6" source="A06" target="R16"/>
+      <arc id="a7" source="A07" target="R17"/>
+      <arc id="a8" source="A08" target="ent_A15"/>
+      <arc id="a9" source="A09" target="ent_D02"/>
+      <arc id="a10" source="A10" target="sink"/>
+      <arc id="a11" source="A11" target="ent_A12"/>
+      <arc id="a12" source="A12" target="ent_A13"/>
+      <arc id="a13" source="A13" target="ent_A16"/>
+      <arc id="a14" source="A14" target="ent_A13"/>
+      <arc id="a15" source="A15" target="exi_D01"/>
+      <arc id="a16" source="A16" target="sink"/>
+      <arc id="a17" source="D02" target="exi_D02"/>
+      <arc id="a18" source="R16" target="A08"/>
+      <arc id="a19" source="R17" target="A08"/>
+      <arc id="a20" source="ent_A02" target="A02"/>
+      <arc id="a21" source="ent_A03" target="A03"/>
+      <arc id="a22" source="ent_A04" target="A04"/>
+      <arc id="a23" source="ent_A06" target="A06"/>
+      <arc id="a24" source="ent_A07" target="A07"/>
+      <arc id="a25" source="ent_A12" target="A12"/>
+      <arc id="a26" source="ent_A13" target="A13"/>
+      <arc id="a27" source="ent_A14" target="A14"/>
+      <arc id="a28" source="ent_A15" target="A15"/>
+      <arc id="a29" source="ent_A16" target="A16"/>
+      <arc id="a30" source="ent_D02" target="D02"/>
+      <arc id="a31" source="exi_D01" target="A09"/>
+      <arc id="a32" source="exi_D01" target="sfl_R21"/>
+      <arc id="a33" source="exi_D02" target="A10"/>
+      <arc id="a34" source="exi_D02" target="A11"/>
+      <arc id="a35" source="exi_GW01" target="A05"/>
+      <arc id="a36" source="exi_GW01" target="tau1"/>
+      <arc id="a37" source="exi_GW02" target="sfl_R13"/>
+      <arc id="a38" source="exi_GW02" target="tau1"/>
+      <arc id="a39" source="sfl_R13" target="sink"/>
+      <arc id="a40" source="sfl_R21" target="ent_D02"/>
+      <arc id="a41" source="source" target="A01"/>
+      <arc id="a42" source="tau1" target="ent_A06"/>
+      <arc id="a43" source="tau1" target="ent_A07"/>
+    </page>
+    <finalmarkings>
+      <marking>
+        <place idref="sink">
+          <text>1</text>
+        </place>
+      </marking>
+    </finalmarkings>
+  </net>
+</pnml>

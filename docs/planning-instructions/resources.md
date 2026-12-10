@@ -7,6 +7,11 @@
 - BPMN to Petri Nets alternative service: https://github.com/BenjaNapo/bpmn-to-petri
 
 
+## Petriflow
+
+- Petriflow: https://github.com/petriflow/petriflow (see [the plan](bpmn_to_petriflow/PLAN.md))
+
+
 ## eFlint generation
 
 - eFlint specification: https://github.com/Ericmolenaar/Scattered-Directive/tree/thesisEric/data%20governance%20framework

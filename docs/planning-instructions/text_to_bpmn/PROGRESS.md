@@ -2,7 +2,7 @@
 
 Implementation status and code guide for the staged pipeline that turns
 natural-language process descriptions (esp. clinical guidelines) into auditable
-BPMN 2.0 + DMN. Full plan: [`todo/IMPLEMENTATION_PLAN.md`](todo/IMPLEMENTATION_PLAN.md).
+BPMN 2.0 + DMN. Full plan: [`IMPLEMENTATION_PLAN.md`](IMPLEMENTATION_PLAN.md).
 
 **Core principle:** the LLM is a semantic front-end only. There is **no direct
 text→BPMN path** — text becomes source-anchored *evidence*, evidence becomes a

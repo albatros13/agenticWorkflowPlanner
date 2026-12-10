@@ -1,7 +1,7 @@
 # Coordinator Agent — PROGRESS
 
-Refactor implementing [`todo/COORDINATOR_PLAN.md`](../COORDINATOR_PLAN.md) and the project
-lifecycle from [`todo/PROJECT_STATE_MANAGEMENT.md`](../PROJECT_STATE_MANAGEMENT.md).
+Refactor implementing [`IMPLEMENTATION_PLAN.md`](IMPLEMENTATION_PLAN.md) and the project
+lifecycle from [`PROJECT_STATE_MANAGEMENT.md`](PROJECT_STATE_MANAGEMENT.md).
 
 **Status: Phases A–F complete.** `pytest -q` → **81 passed** (was 46), fully offline (no API keys).
 The BPMN pipeline is **unchanged** (only relocated, see below); the demo `/api/generate` output is
@@ -50,7 +50,7 @@ byte-identical.
 
 ### 4. Project lifecycle state machine (`agents/coordinator/state/`)
 - `machine.py` — data-driven FSM loading **`config/project-states.json`** (copied from the
-  `todo/` design doc as the canonical runtime location). Answers: allowed actions per state,
+  design doc as the canonical runtime location). Answers: allowed actions per state,
   next state per action, and the two global actions:
   - `deleteProject` → terminal from any state;
   - `reviseDescription` → stays put if semantics unchanged, else jumps to `MODEL_IN_PROGRESS` and

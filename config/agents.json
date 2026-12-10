@@ -36,6 +36,16 @@
       "timeout_s": 120
     },
     {
+      "name": "petriflow_generator",
+      "description": "BPMN 2.0 XML / text_to_bpmn IR -> Petriflow model (Petri net with roles and decision forms, for the Netgrif platform) with a soundness check.",
+      "transport": "in_process",
+      "intents": [
+        "generate_petriflow"
+      ],
+      "base_url": null,
+      "timeout_s": 120
+    },
+    {
       "name": "text_to_eflint",
       "description": "Regulatory text -> executable eFLINT specification (facts, duties, acts, scenarios), LLM-drafted then parsed, type-checked, grounded and scenario-tested with a repair loop.",
       "transport": "in_process",

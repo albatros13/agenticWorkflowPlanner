@@ -21,6 +21,10 @@
       "kind": "local",
       "path": "agents/petri_net_generator/storage"
     },
+    "petriflow_generator": {
+      "kind": "local",
+      "path": "agents/petriflow_generator/storage"
+    },
     "text_to_eflint": {
       "kind": "local",
       "path": "agents/text_to_eflint/storage"

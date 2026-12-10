@@ -13,6 +13,7 @@ rendered as artifacts; that arrives with later phases.
 """
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
 
 from ..ir.enums import ElementType, GatewayKind, RelationType
@@ -82,6 +83,7 @@ class DecisionSpec:
     name: str
     inputs: list[str]                      # distinct measures
     rules: list["DecisionRule"] = field(default_factory=list)
+    units: dict[str, str] = field(default_factory=dict)  # input -> unit, if the source gives one
 
 
 @dataclass
@@ -180,10 +182,7 @@ def build_graph(process: Process) -> BpmnGraph:
 
 
 def _build_decision(element, process: Process) -> DecisionSpec:
-    measures: list[str] = []
-    for t in element.thresholds:
-        if t.measure not in measures:
-            measures.append(t.measure)
+    inputs, units = _decision_inputs(element.thresholds)
 
     rules: list[DecisionRule] = []
     for rel in process.outgoing(element.id):
@@ -192,28 +191,73 @@ def _build_decision(element, process: Process) -> DecisionSpec:
         target = process.element(rel.target)
         label = target.name if target else (rel.condition or "")
         entries: dict[str, str] = {}
-        for t in element.thresholds:
-            if t.measure in (rel.condition or ""):
-                # Whole condition mentions this measure; pick the sign from the text.
-                entries[t.measure] = _test_from_condition(rel.condition, t)
+        for t in _mentioned(rel.condition or "", element.thresholds):
+            # Whole condition mentions this measure; pick the sign from the text.
+            entries[inputs[t.measure, _unit(t)]] = _test_from_condition(rel.condition, t)
         rules.append(DecisionRule(inputs=entries, output=label))
 
     # If no conditional relations produced rules, fall back to one rule per threshold.
     if not rules:
         for t in element.thresholds:
+            unit = _unit(t) and f" {_unit(t)}"
             rules.append(
                 DecisionRule(
-                    inputs={t.measure: _feel_test(t.operator, t.value, t.value_high)},
-                    output=f"{t.measure} {t.operator} {_num(t.value)}",
+                    inputs={inputs[t.measure, _unit(t)]: _feel_test(t.operator, t.value, t.value_high)},
+                    output=f"{t.measure} {t.operator} {_num(t.value)}{unit}",
                 )
             )
 
     return DecisionSpec(
         id=f"dec_{_ncname(element.id)}",
         name=element.name,
-        inputs=measures or [t.measure for t in element.thresholds],
+        inputs=list(dict.fromkeys(inputs.values())),
         rules=rules,
+        units=units,
     )
+
+
+def _unit(threshold) -> str:
+    return (threshold.unit or "").strip()
+
+
+def _decision_inputs(thresholds) -> tuple[dict[tuple[str, str], str], dict[str, str]]:
+    """The input that each (measure, unit) is tested in, and the unit of each input.
+
+    A measure is one input, unless the source gives it in several units: numbers in different units
+    can not be compared, so then each unit has an input of its own.
+    """
+    inputs: dict[tuple[str, str], str] = {}
+    units: dict[str, str] = {}
+    for t in thresholds:
+        of_measure = {_unit(x) for x in thresholds if x.measure == t.measure} - {""}
+        unit = _unit(t)
+        if len(of_measure) <= 1:
+            name, shown = t.measure, next(iter(of_measure), "")
+        else:
+            name, shown = f"{t.measure} {unit.replace('%', 'percent')}".strip(), ""  # in the name
+        inputs[t.measure, unit] = name
+        if shown:
+            units[name] = shown
+    return inputs, units
+
+
+def _mentioned(condition: str, thresholds) -> list:
+    """The thresholds that a branch condition is about: of each measure in it, the one whose value
+    it names, if any."""
+    found = [t for t in thresholds if t.measure in condition]
+    numbers = {float(n) for n in re.findall(r"\d+(?:\.\d+)?", condition)}
+
+    def named(t) -> bool:
+        return t.value in numbers and (t.value_high is None or t.value_high in numbers)
+
+    chosen = []
+    for measure in dict.fromkeys(t.measure for t in found):
+        same = [t for t in found if t.measure == measure]
+        exact = [t for t in same if named(t)]
+        # The same value in two units ("3 weeks", "3 months"): the unit that the condition names.
+        in_unit = [t for t in exact if _unit(t) and _unit(t) in condition]
+        chosen.append((in_unit or exact or same)[-1])
+    return chosen
 
 
 def _test_from_condition(condition: str, threshold) -> str:

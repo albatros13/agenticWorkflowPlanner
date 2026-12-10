@@ -1,0 +1,518 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>Petriflow generator</title>
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<link rel="stylesheet" href="/demo-ui/demo-ui.css" />
+<style>
+  :root { --sidebar:340px; }
+  #paste { height:110px; margin-top:8px; }
+  #models { max-height:330px; } #saved { max-height:300px; }
+  #model { margin-top:10px; padding-top:10px; border-top:1px solid var(--line); }
+  label.check { display:flex; gap:8px; align-items:center; margin-top:10px; }
+  .row.filter { margin:0 0 8px; justify-content:space-between; flex-wrap:nowrap; font-size:12px; color:var(--muted); }
+  .item .badge { margin-top:4px; }
+  .net { background:#fff; border:1px solid var(--line); border-radius:10px; overflow:hidden; position:relative; }
+  #canvas { height:560px; } .diff-canvas { height:360px; }
+  .net .empty { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; color:var(--muted); }
+  .toolbar h3 { margin:0; font-size:15px; }
+  .toolbar .badges { margin:4px 0 0; }
+  #error:not(:empty) { margin-bottom:10px; }
+  #legend { margin-top:8px; } #legend i { border-width:1px; }
+  .grid3 { display:grid; grid-template-columns:1fr 1fr 1fr; gap:16px; }
+  #enabled .chip { background:var(--ok-bg); color:var(--ok); border-color:var(--ok-line); font-weight:600; cursor:pointer; font-family:inherit; }
+  #step .branches { display:flex; flex-direction:column; gap:6px; align-items:stretch; }
+  #step .branches button { text-align:left; white-space:normal; }
+  ol#trace { margin:0; padding-left:20px; max-height:180px; overflow:auto; font-size:13px; }
+  .finding { font-size:13px; margin:4px 0; } .finding b { font-family:var(--mono); font-size:12px; }
+  @media(max-width:1000px){ .grid3{ grid-template-columns:1fr; } }
+</style>
+<script src="/demo-ui/demo-ui.js"></script>
+<script type="importmap">{"imports":{"tslib":"https://cdn.jsdelivr.net/npm/tslib@2.8.1/tslib.es6.js"}}</script>
+</head>
+<body>
+<header>
+  <h1>Petriflow generator</h1>
+  <p>Turn a BPMN model into a Petriflow model: a Petri net with roles and decision forms, for the Netgrif platform. Click a green step to play it.</p>
+</header>
+<nav class="views" role="tablist">
+  <button type="button" role="tab" id="tab-view" aria-controls="view-view" aria-selected="true">View</button>
+  <button type="button" role="tab" id="tab-compare" aria-controls="view-compare" aria-selected="false">Compare models</button>
+</nav>
+
+<div class="wrap" id="view-view" role="tabpanel" aria-labelledby="tab-view">
+  <div class="col">
+    <div class="card">
+      <h2>BPMN models</h2>
+      <ul class="items" id="models" role="listbox" aria-label="BPMN models"><li class="muted">Loading…</li></ul>
+      <div id="model" hidden>
+        <div id="model-saved"></div>
+        <label class="check"><input type="checkbox" id="onlymodel" /> Show only this model's under Saved Petriflow models</label>
+        <div class="row">
+          <select id="convsource" style="width:auto" aria-label="Convert from"><option value="bpmn">from BPMN XML</option><option value="ir">from graph IR</option></select>
+          <button class="primary" id="convert">Generate Petriflow</button>
+        </div>
+        <div id="convert-status"></div>
+      </div>
+    </div>
+    <div class="card">
+      <h2>Saved Petriflow models <span class="muted" id="savedcount"></span></h2>
+      <div class="row filter" id="filter" hidden><span></span><button class="small" id="showall">Show all</button></div>
+      <ul class="items" id="saved"><li class="muted">Loading…</li></ul>
+      <div class="row"><button class="small" id="refresh">Refresh</button></div>
+    </div>
+    <div class="card">
+      <h2>Open a Petriflow file</h2>
+      <div class="row" style="margin-top:0"><label class="file">Choose .xml…<input type="file" id="file" accept=".xml,application/xml,text/xml" hidden /></label></div>
+      <textarea id="paste" placeholder="…or paste Petriflow XML here"></textarea>
+      <div class="row"><button class="primary" id="show">Show pasted model</button></div>
+    </div>
+  </div>
+
+  <div class="col">
+    <div class="card">
+      <div id="error"></div>
+      <div class="toolbar">
+        <div><h3 id="title">No model selected</h3><div class="badges" id="badges"></div></div>
+        <div class="row" style="margin-top:0">
+          <button class="primary small" id="save" hidden>Add to saved models</button>
+          <button class="small" id="undo" disabled>Undo</button>
+          <button class="small" id="reset" disabled>Reset</button>
+          <button class="small" id="fit" disabled>Fit</button>
+          <button class="small" id="dlxml" disabled title="Download the Petriflow model">XML</button>
+          <button class="small" id="dlsvg" disabled title="Download the drawing">SVG</button>
+        </div>
+      </div>
+      <div class="net" id="canvas"><div class="empty">Generate a model from a BPMN model, select a saved one, or open a file.</div></div>
+      <div id="legend"></div>
+      <p class="hint">To edit the model or build its forms, download the XML and open it in the <a href="https://builder.netgrif.cloud" target="_blank" rel="noopener noreferrer">Netgrif Builder</a>. eFLINT verification checks the Petri net (PNML) of a process, not its Petriflow model.</p>
+    </div>
+    <div class="grid3">
+      <div class="card"><h2>Next steps</h2><div class="chips" id="enabled"><span class="muted">—</span></div><div id="status"></div></div>
+      <div class="card"><h2>Selected step</h2><div id="step"><span class="muted">Click a step to see who performs it.</span></div></div>
+      <div class="card"><h2>Played so far</h2><ol id="trace"></ol><p class="muted" id="notrace">Nothing yet.</p></div>
+    </div>
+    <div class="card" id="analysis" hidden><h2>Validation</h2><div id="findings"></div></div>
+  </div>
+</div>
+
+<!-- COMPARE -->
+<div class="col view-compare" id="view-compare" role="tabpanel" aria-labelledby="tab-compare" hidden>
+  <div class="card">
+    <h2>Compare two saved models</h2>
+    <div class="picker">
+      <label>Model A <select id="cmp-a"></select></label>
+      <button type="button" id="cmp-swap" title="Swap A and B" aria-label="Swap A and B">⇄</button>
+      <label>Model B <select id="cmp-b"></select></label>
+      <button class="primary" type="button" id="cmp-go">Compare</button>
+    </div>
+    <div id="cmp-status"></div>
+  </div>
+  <div class="col" id="cmp-result" hidden>
+    <div class="card">
+      <div class="toolbar"><h2>Summary</h2><button class="primary" type="button" id="cmp-explain">Explain differences with AI</button></div>
+      <div class="badges" id="cmp-badges"></div>
+      <div id="cmp-explanation" aria-live="polite"></div>
+    </div>
+    <div class="card">
+      <div class="toolbar"><h2 class="plain" id="cmp-title-a">Model A</h2><button class="small" type="button" id="cmp-fit-a">Fit</button></div>
+      <p class="hint"><span class="key missing"><i></i>missing in the other model</span><span class="key different"><i></i>different in the other model</span><span class="key"><i></i>the same in both</span></p>
+      <div class="net diff-canvas" id="cmp-canvas-a"></div>
+      <div class="toolbar" style="margin-top:14px"><h2 class="plain" id="cmp-title-b">Model B</h2><button class="small" type="button" id="cmp-fit-b">Fit</button></div>
+      <div class="net diff-canvas" id="cmp-canvas-b"></div>
+    </div>
+    <div class="col diff-lists" id="cmp-lists"></div>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/svg-pan-zoom@3.6.2/dist/svg-pan-zoom.min.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+const { esc } = DemoUI;
+const NET = import("/static/net.js");   // Netgrif's libraries come from a CDN
+const state = { data: null, net: null, step: null, file: "", saved: [], models: [], model: null };   // model: the run id of the selected BPMN model
+
+async function api(path, body, method = "GET") {
+  const res = await fetch(path, body === undefined ? {method} : {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)});
+  const data = res.headers.get("content-type")?.includes("json") ? await res.json() : await res.text();
+  if (!res.ok) throw new Error(typeof data === "string" ? data : (typeof data.detail === "string" ? data.detail : JSON.stringify(data.detail)));
+  return data;
+}
+function showError(e) { DemoUI.notify($("error"), e, "error"); }
+async function viewer() {
+  try { return await NET; }
+  catch { throw new Error("Could not load the Netgrif libraries that draw the model (from cdn.jsdelivr.net). Is there an internet connection?"); }
+}
+
+// --- sidebar --------------------------------------------------------------------------------
+const plural = (n, what) => `${n} ${what}${n === 1 ? "" : "s"}`;
+const when = t => new Date(t).toLocaleString();
+const modelName = id => state.models.find(m => m.run_id === id)?.process || id;
+const savedOf = id => state.saved.filter(n => n.source_run_id === id);
+
+async function remove(item, button) {
+  if (!confirm(`Delete the saved Petriflow model “${item.name || item.ref}” (${item.ref})? This cannot be undone.`)) return;
+  showError(null);
+  button.disabled = true;
+  try {
+    await api(`/api/models/${encodeURIComponent(item.ref)}`, undefined, "DELETE");
+    if (state.data?.ref === item.ref) closeNet();
+    if (diff.shown && Object.values(diff.shown).includes(item.ref)) { diff.shown = null; $("cmp-result").hidden = true; }
+  } catch (e) { showError(e); }
+  await loadSaved();
+}
+async function loadSaved() {
+  try {
+    state.saved = (await api("/api/models")).models;
+    renderSaved(); renderModels(); fillPickers();
+  } catch (e) { $("saved").innerHTML = `<li class="muted">${esc(e.message)}</li>`; }
+}
+async function loadModels() {
+  try {
+    state.models = (await api("/api/bpmn_runs")).runs;
+    if (!state.models.some(m => m.run_id === state.model)) { state.model = null; $("onlymodel").checked = false; }
+    renderModels(); renderSaved();
+  } catch (e) { $("models").innerHTML = `<li class="muted">${esc(e.message)}</li>`; }
+}
+
+function renderSaved() {
+  const only = state.model && $("onlymodel").checked;
+  const rows = only ? savedOf(state.model) : state.saved;
+  $("savedcount").textContent = only ? `${rows.length} of ${state.saved.length}` : state.saved.length || "";
+  $("filter").hidden = !only;
+  if (only) $("filter").firstElementChild.textContent = `Only models of “${modelName(state.model)}”`;
+  $("saved").innerHTML = rows.map(n => {
+    const s = n.summary ? `${plural(n.summary.transitions, "step")} · ${plural(n.summary.places, "place")} · ${plural(n.summary.roles.length, "role")}` : "";
+    const origin = n.source_run_id ? `from ${modelName(n.source_run_id)} (${n.source_run_id})` : "";
+    const sound = {passed: ["ok", "can run to the end"], failed: ["bad", "can get stuck"]}[n.soundness];
+    return `<li data-ref="${esc(n.ref)}" class="item ${state.data?.ref === n.ref ? "sel" : ""}">${DemoUI.trashButton(n.name || n.ref)}<div class="name">${esc(n.name || n.ref)}</div>
+            <div class="meta">${esc(n.ref)} · ${esc(n.input_type)} · ${esc(when(n.modified * 1000))}</div><div class="meta">${esc(s)}</div>
+            ${origin ? `<div class="meta">${esc(origin)}</div>` : ""}${sound ? `<span class="badge ${sound[0]}">${sound[1]}</span>` : ""}${n.source_current === false ? ` <span class="badge warn">model changed since</span>` : ""}</li>`;
+  }).join("") || `<li class="muted">${only ? "Nothing has been generated from this model yet." : "No saved models yet."}</li>`;
+  const byRef = Object.fromEntries(rows.map(n => [n.ref, n]));
+  document.querySelectorAll("#saved li[data-ref]").forEach(li => {
+    li.onclick = () => open(li.dataset.ref);
+    li.querySelector(".del").onclick = ev => { ev.stopPropagation(); remove(byRef[li.dataset.ref], ev.currentTarget); };
+  });
+}
+
+function renderModels() {
+  const focused = document.activeElement?.closest("#models li")?.dataset.run;
+  $("models").innerHTML = state.models.map(m => {
+    const n = savedOf(m.run_id).length, sel = m.run_id === state.model;
+    return `<li data-run="${esc(m.run_id)}" class="item ${sel ? "sel" : ""}" role="option" aria-selected="${sel}" tabindex="0"><div class="name">${esc(m.process || "Untitled process")}</div>
+            <div class="meta">${esc(m.run_id)} · ${esc(m.saved_at.replace("T", " "))}</div>
+            <span class="badge ${n ? "ok" : ""}">${n ? plural(n, "Petriflow model") : "no Petriflow model yet"}</span></li>`;
+  }).join("") || `<li class="muted">No text→BPMN runs.</li>`;
+  document.querySelectorAll("#models li[data-run]").forEach(li => {
+    li.onclick = () => selectModel(li.dataset.run);
+    li.onkeydown = e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); selectModel(li.dataset.run); } };
+    if (li.dataset.run === focused) li.focus({preventScroll: true});
+  });
+  $("model").hidden = !state.model;
+  if (!state.model) return;
+  const rows = savedOf(state.model), old = rows.filter(n => n.source_current === false).length;
+  DemoUI.notify($("model-saved"), !rows.length ? "No Petriflow model has been generated from this model yet."
+    : `${plural(rows.length, "Petriflow model")} already generated from this model${old ? `; ${old === rows.length ? "the model has changed since" : `${old} before its latest change`}` : ""}.`,
+    rows.length && old === rows.length ? "warning" : rows.length ? "success" : "info");
+}
+function selectModel(run) {
+  state.model = run;
+  DemoUI.notify($("convert-status"), "");
+  renderModels(); renderSaved();
+}
+
+// --- viewer ---------------------------------------------------------------------------------
+async function open(ref) {
+  showError(null);
+  try { await show(await api(`/api/models/${encodeURIComponent(ref)}`)); loadSaved(); }
+  catch (e) { showError(e); }
+}
+async function openXml(xml, file = "") {
+  showError(null);
+  try { await show(await api("/api/check", {xml}), file); renderSaved(); }
+  catch (e) { showError(e); }
+}
+
+async function show(data, file = "") {
+  const { NetView, roleColours } = await viewer();
+  $("canvas").replaceChildren();
+  let net;
+  try { net = new NetView($("canvas"), data.xml, data.model, {onStep: clickStep}); }
+  catch (e) { closeNet(); throw e; }
+  Object.assign(state, {data, file, net, step: null});
+  $("title").textContent = data.name;
+  $("save").hidden = !!data.ref;
+  const colours = Object.entries(roleColours(data.model.roles));
+  $("legend").innerHTML = [...colours, ["runs automatically", "#e2e8f0"]].map(([role, c]) => `<span class="key"><i style="background:${c}"></i>${esc(role)}</span>`).join("");
+  renderPlay();
+  renderAnalysis();
+  net.read();   // now that the page around it has its final size
+}
+// Empty the viewer (the model it shows was deleted).
+function closeNet() {
+  Object.assign(state, {data: null, net: null, step: null, file: ""});
+  $("title").textContent = "No model selected";
+  $("canvas").innerHTML = `<div class="empty">Generate a model from a BPMN model, select a saved one, or open a file.</div>`;
+  $("enabled").innerHTML = `<span class="muted">—</span>`;
+  ["badges", "trace", "legend"].forEach(id => $(id).textContent = "");
+  DemoUI.notify($("status"), "");
+  $("notrace").hidden = false;
+  $("analysis").hidden = $("save").hidden = true;
+  ["undo", "reset", "fit", "dlxml", "dlsvg"].forEach(id => $(id).disabled = true);
+  renderStep();
+  if (location.search) history.replaceState(null, "", location.pathname);   // drop a ?ref= link to it
+}
+
+const stepOf = id => state.data.model.transitions.find(t => t.id === id);
+
+// A step that can run now runs, unless there is something to choose first; any other is only shown.
+function clickStep(id) {
+  state.step = id;
+  if (state.net.enabled().includes(id) && !stepOf(id).options.length) play(id);
+  else { renderPlay(); if (stepOf(id).options.length) $("step").scrollIntoView({block: "nearest", behavior: "smooth"}); }
+}
+function play(id, key) {
+  showError(null);
+  try { state.net.fire(id, key); } catch (e) { showError(e); }
+  renderPlay();
+  state.net.follow();
+}
+
+function renderPlay() {
+  const { net, data } = state, enabled = net.enabled(), status = net.status(), s = data.model.summary;
+  const v = data.validation;
+  const badge = {running: ["ok", "running"], ended: ["ok", "reached an end"], stuck: ["bad", "stuck"]}[status];
+  const sound = v && {passed: ["ok", "every run can reach an end"], failed: ["bad", "can get stuck"], not_checked: ["info", "soundness not checked"]}[v.soundness];
+  $("badges").innerHTML = `<span class="badge ${badge[0]}">${badge[1]}</span>` + (sound ? `<span class="badge ${sound[0]}" title="${esc(v.soundness_detail)}">${sound[1]}</span>` : "")
+    + `<span class="badge">${plural(s.transitions, "step")} (${s.automatic_transitions} automatic) · ${plural(s.decisions, "decision")} · ${plural(s.places, "place")} · ${plural(s.arcs, "arc")}</span>`;
+  $("enabled").innerHTML = enabled.map(id => `<button type="button" class="chip" data-t="${esc(id)}">${esc(stepOf(id).label || id)}</button>`).join("") || `<span class="muted">none</span>`;
+  document.querySelectorAll("#enabled .chip").forEach(c => c.onclick = () => clickStep(c.dataset.t));
+  const waiting = net.marking().filter(p => !net.ends.has(p.id)).map(p => net.around(p.id)).join("; ");
+  DemoUI.notify($("status"), {running: "", ended: "The process reached an end.", stuck: `The process is stuck: no step can run. Waiting between: ${waiting || "nothing"}.`}[status],
+    {running: "info", ended: "success", stuck: "error"}[status]);
+  $("trace").innerHTML = net.moves.map(m => {
+    const t = stepOf(m.id), o = t.options.find(o => o.key === m.key);
+    return `<li${t.auto ? ' class="muted"' : ""}>${esc(t.label || m.id)}${o ? `: <b>${esc(o.label)}</b>` : ""}</li>`;
+  }).join("");
+  $("notrace").hidden = net.moves.length > 0;
+  $("undo").disabled = $("reset").disabled = !net.moves.length;
+  ["fit", "dlxml", "dlsvg"].forEach(b => $(b).disabled = false);
+  net.select(state.step);
+  renderStep(enabled);
+}
+function renderStep(enabled = []) {
+  if (!state.step) { $("step").innerHTML = `<span class="muted">Click a step to see who performs it.</span>`; return; }
+  const t = stepOf(state.step), can = enabled.includes(t.id);
+  const who = t.auto ? "Runs automatically." : t.roles.length ? `Performed by: <b>${t.roles.map(esc).join(", ")}</b>` : "No role: anybody may perform it.";
+  const form = t.options.length ? "" : t.fields.length ? `<p>Form: ${t.fields.map(esc).join(", ")}</p>` : "";
+  $("step").innerHTML = `<p><b>${esc(t.label || t.id)}</b></p><p>${who}</p>${form}`
+    + (t.options.length ? `<p>${can ? "Choose a branch:" : "Branches:"}</p><div class="branches">${t.options.map(o => `<button type="button" class="small ${can ? "secondary" : ""}" data-key="${esc(o.key)}" ${can ? "" : "disabled"}>${esc(o.label || o.key)}</button>`).join("")}</div>` : "");
+  document.querySelectorAll("#step [data-key]").forEach(b => b.onclick = () => play(t.id, b.dataset.key));
+}
+function renderAnalysis() {
+  const { validation: v, warnings } = state.data, all = [...(v?.findings || []), ...warnings];
+  $("analysis").hidden = false;
+  $("findings").innerHTML = (v ? DemoUI.notice(v.soundness_detail, {passed: "success", failed: "error"}[v.soundness] || "info") : "")
+    + all.map(x => `<p class="finding"><span class="badge ${x.severity === "error" ? "bad" : x.severity === "warning" ? "warn" : "info"}">${esc(x.severity)}</span> <b>${esc(x.code)}</b> ${esc(x.message)}</p>`).join("");
+}
+
+function download(name, text, type) {
+  const a = Object.assign(document.createElement("a"), {href: URL.createObjectURL(new Blob([text], {type})), download: name});
+  a.click(); URL.revokeObjectURL(a.href);
+}
+
+// --- wiring ---------------------------------------------------------------------------------
+$("refresh").onclick = () => { loadSaved(); loadModels(); };
+$("onlymodel").onchange = renderSaved;
+$("showall").onclick = () => { $("onlymodel").checked = false; renderSaved(); };
+$("show").onclick = () => $("paste").value.trim() ? openXml($("paste").value) : showError("Paste a Petriflow model first.");
+$("file").onchange = async e => { const f = e.target.files[0]; if (f) { $("paste").value = await f.text(); openXml($("paste").value, f.name); } e.target.value = ""; };
+$("convert").onclick = async () => {
+  const run = state.model; if (!run) return;
+  showError(null); $("convert").disabled = true;
+  DemoUI.notify($("convert-status"), "Generating…", "busy");
+  let result = ["", "info"];
+  try { await open((await api("/api/convert", {run_id: run, source: $("convsource").value})).ref); }
+  catch (e) { result = [e, "error"]; }
+  finally { $("convert").disabled = false; }
+  if (state.model === run) DemoUI.notify($("convert-status"), ...result);
+};
+$("save").onclick = async () => {
+  const data = state.data;
+  const name = prompt("Add this model to the saved models as:", data.name || state.file.replace(/(\.petriflow)?\.[^.]*$/, ""));
+  if (name === null) return;
+  showError(null); $("save").disabled = true;
+  try {
+    const {ref} = await api("/api/models", {xml: data.xml, name});
+    $("onlymodel").checked = false;   // it would hide the new model
+    if (state.data === data) { data.ref = ref; data.name = $("title").textContent = name.trim() || data.name; $("save").hidden = true; }
+    await loadSaved();
+    document.querySelector("#saved .sel")?.scrollIntoView({block: "nearest"});
+    DemoUI.notify($("error"), "Added to the saved models.", "success");
+  } catch (e) { showError(e); } finally { $("save").disabled = false; }
+};
+$("undo").onclick = () => { state.net.undo(); renderPlay(); };
+$("reset").onclick = () => { state.net.replay([]); renderPlay(); };
+$("fit").onclick = () => state.net.fit();
+const fileName = () => (state.data.ref || "model");
+$("dlsvg").onclick = () => download(`${fileName()}.svg`, state.net.text(), "image/svg+xml");
+$("dlxml").onclick = () => download(`${fileName()}.petriflow.xml`, state.data.xml, "application/xml");
+
+// --- tabs -----------------------------------------------------------------------------------
+function showView(name) {
+  for (const v of ["view", "compare"]) {
+    $("view-" + v).hidden = v !== name;
+    $("tab-" + v).setAttribute("aria-selected", v === name);
+  }
+  (name === "view" ? [state.net] : Object.values(diff.nets)).forEach(net => { try { net?.fit(); } catch { /* it was drawn while hidden */ } });
+}
+$("tab-view").onclick = () => showView("view");
+$("tab-compare").onclick = () => showView("compare");
+
+// --- compare two saved models ---------------------------------------------------------------
+const diff = { shown: null, nets: {} };   // shown: the two models on screen
+const cmpSay = (message, kind) => DemoUI.notify($("cmp-status"), message, kind);
+
+function fillPickers() {
+  const rows = state.saved;
+  const options = rows.map(n => `<option value="${esc(n.ref)}">${esc(n.name || "Unnamed model")} · ${esc(when(n.modified * 1000))} · ${esc(n.ref)}</option>`).join("");
+  ["a", "b"].forEach((side, i) => {
+    const select = $("cmp-" + side), chosen = select.value;
+    select.innerHTML = options || `<option value="">No saved models</option>`;
+    if (!rows.length) return;
+    const other = i ? $("cmp-a").value : "";
+    const fallback = rows.find(n => n.ref !== other) || rows[0];
+    select.value = rows.some(n => n.ref === chosen) ? chosen : fallback.ref;
+  });
+  $("cmp-go").disabled = $("cmp-swap").disabled = rows.length < 2;
+  if (rows.length < 2) cmpSay("Generate at least two models to compare them.", "info");
+  else if ($("cmp-status").classList.contains("info")) cmpSay("");
+}
+
+$("cmp-swap").onclick = () => {
+  [$("cmp-a").value, $("cmp-b").value] = [$("cmp-b").value, $("cmp-a").value];
+  if (diff.shown) compareModels();
+};
+$("cmp-go").onclick = () => compareModels();
+
+async function compareModels() {
+  const a = $("cmp-a").value, b = $("cmp-b").value;
+  if (a === b) return cmpSay("Choose two different models.", "warning");
+  $("cmp-go").disabled = $("cmp-swap").disabled = true;
+  cmpSay("Comparing…", "busy");
+  try {
+    const { NetView } = await viewer();
+    const data = await api("/api/compare?" + new URLSearchParams({a, b}));
+    diff.shown = {a, b};
+    $("cmp-result").hidden = false;   // before drawing: a hidden diagram has no size
+    $("cmp-explanation").innerHTML = "";
+    renderComparison(data);
+    for (const side of ["a", "b"]) {
+      const marks = {};
+      for (const row of [...data.comparison.elements, ...data.comparison.connections]) {
+        if (row.status !== "matched" && row[side]) row[side].id.split(" ").forEach(id => marks[id] = row.status === "different" ? "different" : "missing");
+      }
+      diff.nets[side] = new NetView($("cmp-canvas-" + side), data[side].xml, data[side].model, {marks});
+      for (const g of Object.values(diff.nets[side].boxes)) g.classList.remove("fireable");   // nothing to play here
+    }
+    cmpSay("");
+    history.replaceState(null, "", "?" + new URLSearchParams({compare: `${a},${b}`}));
+  } catch (e) {
+    diff.shown = null;
+    $("cmp-result").hidden = true;
+    cmpSay(`Could not compare the models: ${e.message}`, "error");
+  } finally { $("cmp-go").disabled = $("cmp-swap").disabled = false; }
+}
+for (const side of ["a", "b"]) $("cmp-fit-" + side).onclick = () => diff.nets[side]?.fit();
+
+function renderComparison(data) {
+  const c = data.comparison;
+  for (const side of ["a", "b"]) $("cmp-title-" + side).textContent = `Model ${side.toUpperCase()}: ${data[side].name || "Unnamed model"} (${data[side].ref})`;
+  const words = {elements: "step", connections: "connection", actors: "role"};
+  $("cmp-badges").innerHTML = c.identical ? `<span class="badge ok">✓ The models are the same</span>`
+    : Object.keys(words).map(what => {
+        const s = c.summary[what], n = k => plural(s[k], words[what]);
+        return (s.matched ? `<span class="badge ok">${n("matched")} matched</span>` : "")
+          + (s.different ? `<span class="badge warn">${n("different")} different</span>` : "")
+          + (s.only_a ? `<span class="badge bad">${n("only_a")} only in A</span>` : "")
+          + (s.only_b ? `<span class="badge bad">${n("only_b")} only in B</span>` : "");
+      }).join("");
+  $("cmp-explain").disabled = c.identical;
+
+  const step = x => x ? `${esc(x.name)}<br><span class="muted">${esc(x.type)}${x.actor ? " · " + esc(x.actor) : ""}</span>` : "—";
+  const connection = x => x ? `${esc(x.source)} → ${esc(x.target)}${x.condition ? `<br><span class="muted">if ${esc(x.condition)}</span>` : ""}` : "—";
+  const role = x => x ? esc(x.name) : "—";
+  const status = {matched: ["", "Matched"], different: ["different", "Different"], only_a: ["missing", "Missing in B"], only_b: ["missing", "Missing in A"]};
+  const field = {actor: "role"};
+  const detail = d => `${esc(field[d.field] || d.field)}: ${esc(d.a || "none")} → ${esc(d.b || "none")}`;
+  const table = (rows, show, details) => `<table><tr><th>Status</th><th>Model A</th><th>Model B</th>${details ? "<th>What differs (A → B)</th>" : ""}</tr>${rows.map(r => {
+    const [cls, label] = status[r.status];
+    return `<tr data-a="${esc(r.a?.id || "")}" data-b="${esc(r.b?.id || "")}" tabindex="0"><td><span class="st ${cls}">${label}</span></td><td>${show(r.a)}</td><td>${show(r.b)}</td>${details ? `<td>${r.differences.map(detail).join("<br>")}</td>` : ""}</tr>`;
+  }).join("")}</table>`;
+  const section = matched => [["Steps", c.elements, step], ["Connections", c.connections, connection], ["Roles", c.actors, role]].map(([title, all, show]) => {
+    const rows = all.filter(r => (r.status === "matched") === matched);
+    return rows.length ? `<h3>${title} (${rows.length})</h3>${table(rows, show, !matched)}` : "";
+  }).join("");
+  $("cmp-lists").innerHTML = `
+    <div class="card"><h2>Mismatched</h2><p class="hint">Click a row to find it in the drawings. Steps are paired by name and by their place in the process. Places are not listed: they show up as the connections they make.</p>${section(false) || `<p class="muted">Nothing differs.</p>`}</div>
+    <div class="card"><h2>Matched</h2>${section(true) || `<p class="muted">Nothing matches.</p>`}</div>`;
+  document.querySelectorAll("#cmp-lists tr[data-a]").forEach(tr => {
+    tr.onclick = () => findInDrawings(tr);
+    tr.onkeydown = e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); findInDrawings(tr); } };
+  });
+}
+
+// Outline the row's step or connection in both drawings and bring it into view.
+const frames = () => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)));   // svg-pan-zoom draws in the next frame
+async function findInDrawings(tr) {
+  document.querySelectorAll("#cmp-lists tr.sel").forEach(x => x.classList.remove("sel"));
+  tr.classList.add("sel");
+  document.querySelectorAll(".diff-canvas g.focus").forEach(g => g.classList.remove("focus"));
+  if (!tr.dataset.a && !tr.dataset.b) return;   // a role
+  $("cmp-canvas-" + (tr.dataset.a ? "a" : "b")).scrollIntoView({block: "nearest", behavior: "smooth"});
+  for (const side of ["a", "b"]) {
+    const net = diff.nets[side], found = (tr.dataset[side] || "").split(" ").map(id => net?.boxes[id] || net?.arcs[id]).filter(Boolean);
+    if (!found.length) continue;
+    found.forEach(g => g.classList.add("focus"));
+    if (!net.pz) continue;
+    const real = net.pz.getSizes().realZoom;
+    if (real < 0.8) { net.pz.zoom(net.pz.getZoom() * 0.8 / real); await frames(); }
+    const box = found[0].getBoundingClientRect(), frame = $("cmp-canvas-" + side).getBoundingClientRect();
+    net.pz.panBy({x: frame.x + frame.width / 2 - box.x - box.width / 2, y: frame.y + frame.height / 2 - box.y - box.height / 2});
+  }
+}
+
+$("cmp-explain").onclick = async () => {
+  const asked = diff.shown; if (!asked) return;
+  const box = $("cmp-explanation");
+  $("cmp-explain").disabled = true;
+  box.innerHTML = DemoUI.notice("The AI is reading the differences…", "busy");
+  let html;
+  try {
+    const {explanation, provider} = await api("/api/compare/explain", asked);
+    const badge = {high: "bad", medium: "warn", low: ""};
+    html = `<p>${esc(explanation.summary)}</p>${explanation.differences.length ? `<table><tr><th>Importance</th><th>Difference</th></tr>${
+      explanation.differences.map(d => `<tr><td><span class="badge ${badge[d.importance]}">${esc(d.importance)}</span></td><td><b>${esc(d.title)}</b><br>${esc(d.explanation)}</td></tr>`).join("")}</table>` : ""}
+      <p class="hint">Written by AI (${esc(provider)}) from the two models; it can be wrong.</p>`;
+  } catch (e) { html = DemoUI.notice(`Could not explain the differences: ${e.message}`, "error"); }
+  if (diff.shown !== asked) return;   // other models were compared meanwhile
+  box.innerHTML = html;
+  $("cmp-explain").disabled = false;
+};
+
+// --- start ----------------------------------------------------------------------------------
+const preset = new URLSearchParams(location.search);   // deep links: /?ref=<ref>, /?compare=<ref>,<ref>
+const presetCompare = (preset.get("compare") || "").split(",");
+Promise.all([loadSaved(), loadModels()]).then(() => {
+  if (presetCompare.length !== 2) return;
+  showView("compare");
+  if (!presetCompare.every(ref => state.saved.some(n => n.ref === ref))) return cmpSay("One of the models in the link is no longer saved.", "warning");
+  [$("cmp-a").value, $("cmp-b").value] = presetCompare;
+  compareModels();
+});
+if (preset.get("ref")) open(preset.get("ref"));
+</script>
+</body>
+</html>

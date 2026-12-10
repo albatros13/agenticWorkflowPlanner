@@ -89,3 +89,22 @@ textarea { resize:vertical; font:13px/1.5 var(--mono); }
 .item .name { font-weight:600; }
 .item .meta { color:var(--muted); font-size:12px; }
 .item button.icon { float:right; margin:-2px -4px 0 8px; }
+
+/* --- tabs, and comparing two things (.key: legend, .st: status in a table) --- */
+nav.views { display:flex; gap:4px; padding:10px 16px 0; border-bottom:1px solid var(--line); background:var(--panel); }
+nav.views button { background:none; border-radius:8px 8px 0 0; border-bottom:3px solid transparent; color:var(--muted); }
+nav.views button[aria-selected=true] { color:var(--accent); border-bottom-color:var(--accent); }
+.view-compare { padding:16px; }
+.picker { display:grid; grid-template-columns:1fr auto 1fr auto; gap:8px; align-items:end; }
+.picker label { display:flex; flex-direction:column; gap:4px; min-width:0; font-weight:600; }
+@media(max-width:800px){ .picker{ grid-template-columns:1fr; } }
+.card h2.plain { text-transform:none; letter-spacing:0; }
+.key { display:inline-flex; align-items:center; gap:6px; margin-right:14px; font-size:12px; color:var(--muted); }
+.key i { width:14px; height:14px; border-radius:4px; border:2px solid #334155; background:#fff; }
+.key.missing i, .st.missing::before { border-color:#dc2626; background:#fee2e2; }
+.key.different i, .st.different::before { border-color:#ea580c; background:#ffedd5; }
+.st { white-space:nowrap; font-weight:600; }
+.st::before { content:""; display:inline-block; width:10px; height:10px; margin-right:6px; border:2px solid #94a3b8; border-radius:3px; vertical-align:-1px; }
+.diff-lists tr[data-a] { cursor:pointer; }
+.diff-lists tr[data-a]:hover, .diff-lists tr.sel { background:var(--accent-bg); }
+.diff-lists h3 { margin:14px 0 4px; font-size:13px; }

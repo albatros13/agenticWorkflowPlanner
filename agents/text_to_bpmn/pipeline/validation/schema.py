@@ -20,8 +20,8 @@ DMN_XSD = PIPELINE_ROOT / "schemas" / "dmn" / "DMN13.xsd"
 _FLOW_NODE_TAGS = {
     "startEvent", "endEvent", "intermediateThrowEvent", "intermediateCatchEvent",
     "task", "businessRuleTask", "userTask", "serviceTask", "scriptTask", "manualTask",
-    "subProcess", "callActivity",
-    "exclusiveGateway", "inclusiveGateway", "parallelGateway", "eventBasedGateway",
+    "sendTask", "receiveTask", "subProcess", "adHocSubProcess", "transaction", "callActivity", "boundaryEvent",
+    "exclusiveGateway", "inclusiveGateway", "parallelGateway", "eventBasedGateway", "complexGateway",
 }
 
 
@@ -115,7 +115,8 @@ def check_connectivity(xml: str | bytes) -> ValidationResult:
                     stack.append(nxt)
         return seen
 
-    from_start = reach(starts, succ)
+    # The flow from a boundary event starts when its activity runs.
+    from_start = reach(starts + [n for n, k in kinds.items() if k == "boundaryEvent"], succ)
     to_end = reach(ends, pred)
     for n in nodes:
         if kinds[n] not in ("startEvent",) and not pred[n] and not succ[n]:

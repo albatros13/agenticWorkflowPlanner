@@ -5,7 +5,8 @@ other) and assembles those roles into FLINT act frames. This is a provider-agnos
 port of the *Generative LLM* approach from TNO's FlintFiller-SRL — only the reusable
 IP (role schema, gold few-shot examples, frame templates, roles->frame mapping) is
 carried over; the OpenAI-specific transport, BERT fine-tuning and evaluation
-scaffolding are dropped. See ``todo/text_to_eflint/plan.md`` for the reuse rationale.
+scaffolding are dropped. See
+``docs/planning-instructions/text_to_eflint/LEGAL_LABELING_PLAN.md`` for the reuse rationale.
 
 The LLM call goes through :class:`agents.text_to_bpmn.pipeline.llm.base.LLMProvider`,
 so any provider (Anthropic, OpenAI, a scripted mock, a local model) works unchanged.

@@ -31,6 +31,7 @@ REVISE_DESCRIPTION = "revise_description"
 DELETE_PROJECT = "delete_project"
 VERIFY_MODEL = "verify_model"
 GENERATE_PETRI_NET = "generate_petri_net"
+GENERATE_PETRIFLOW = "generate_petriflow"
 VERIFY_EFLINT = "verify_eflint"
 GENERATE_EFLINT = "generate_eflint"
 VALIDATE_EFLINT = "validate_eflint"
@@ -54,7 +55,7 @@ INTENTS = [
     "show_qualification_conversation",
     "propose_eflint_properties", "revise_eflint_properties", "show_eflint_properties", "validate_eflint_properties",
     "propose_qualification", "repair_qualification", "validate_qualification", "show_qualification",
-    *BUILTIN_INTENTS, ENGINEER_PROCESS, GENERATE_PETRI_NET, VERIFY_EFLINT, GENERATE_EFLINT,
+    *BUILTIN_INTENTS, ENGINEER_PROCESS, GENERATE_PETRI_NET, GENERATE_PETRIFLOW, VERIFY_EFLINT, GENERATE_EFLINT,
     VALIDATE_EFLINT, UPLOAD_DOCUMENT, FIND_DOCUMENTS, VECTORIZE_DOCUMENT, LIST_VECTORIZED,
     SEARCH_VECTORS,
 ]
@@ -356,6 +357,8 @@ class HeuristicIntentClassifier(IntentClassifier):
 
         # First: Petri net requests often embed a process description that would otherwise trip
         # the keyword rules below ("list", "status", "process", ...).
+        if _PETRIFLOW.search(text):
+            return IntentResult(intent=GENERATE_PETRIFLOW, confidence=0.8)
         if _PETRI.search(text):
             description = description_in_command(text)
             return IntentResult(intent=GENERATE_PETRI_NET,
@@ -408,6 +411,7 @@ def _phrase_cached(phrases: tuple[str, ...]) -> re.Pattern:
 _VERIFY = re.compile(r"\b(?:verif(?:y|ies|ied|ying|ication)|checks?|checked|checking|compl(?:y|ies|iant|iance)|"
                      r"conform\w*|violat\w*)\b", re.IGNORECASE)
 _PETRI = re.compile(r"\bpetri\w*|\bpnml\b|\bworkflow[\s-]+nets?\b|\bwoped\b|\bplace/transition\b", re.IGNORECASE)
+_PETRIFLOW = re.compile(r"\bpetriflow\b|\bnetgrif\b", re.IGNORECASE)  # not a Petri net request
 _LIST_PROJECTS = re.compile(_LEAD + r"(?:list|show|display)\b(?:\s+[\w']+){0,3}?\s+projects?\b|"
                             r"\b(?:my|all)\s+projects\b", re.IGNORECASE)
 _DELETE_PROJECT = re.compile(r"\b(?:delete|remove|discard|drop)\s+(?:(?:this|the|my|that|current|our)\s+)?"
@@ -457,6 +461,8 @@ _GUIDANCE = {
                         "project's model into a Petri net / workflow net / PNML. Put only the process "
                         "description itself (if the message contains one) in process_description, "
                         "without the instruction.",
+    GENERATE_PETRIFLOW: "translate an attached BPMN model or the current project's BPMN model into a "
+                        "Petriflow model (for Netgrif). Only when Petriflow or Netgrif is named.",
     VERIFY_EFLINT: "verify/check the process (its Petri net or BPMN model) against an eFLINT / "
                    "normative / regulatory specification, i.e. compliance or model checking with "
                    "qualification rules. Put a requested search bound (number of steps) in max_states.",

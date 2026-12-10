@@ -13,6 +13,11 @@ from typing import Protocol
 from lxml import etree
 from pm4py.objects.petri_net.obj import Marking, PetriNet
 
+from .bpmn_converter import COLLAPSED
+
+# How the PNML says that a transition stands for a sub-process. PNML tools ignore what they don't know.
+TOOL = "AgenticWorkflowPlanner"
+SUBPROCESS_TAG = "subProcess"
 PNML_GRAMMAR = "http://www.pnml.org/version-2009/grammar/pnmlcoremodel"
 
 
@@ -45,6 +50,9 @@ def to_pnml(net: PetriNet, im: Marking, fm: Marking) -> str:
         if t.label is None:
             etree.SubElement(el, "toolspecific", tool="ProM", version="6.4",
                              activity="$invisible$", localNodeID=t.name)
+        if t.properties.get(COLLAPSED):
+            note = etree.SubElement(el, "toolspecific", tool=TOOL, version="1.0")
+            etree.SubElement(note, SUBPROCESS_TAG)
 
     arcs = sorted(net.arcs, key=lambda a: (a.source.name, a.target.name))
     for i, arc in enumerate(arcs, start=1):
@@ -79,7 +87,9 @@ def to_dot(net: PetriNet, im: Marking, fm: Marking) -> str:
             lines.append(f"  {q('t:' + t.name)} [shape=box style=filled fillcolor=black label=\"\" "
                          f"width=0.15 xlabel={q(t.name)}];")
         else:
-            lines.append(f"  {q('t:' + t.name)} [shape=box label={q(t.label)}];")
+            note = ("(sub-process)", " peripheries=2") if t.properties.get(COLLAPSED) else None
+            label = q(t.label)[:-1] + f'\\n{note[0]}"' if note else q(t.label)
+            lines.append(f"  {q('t:' + t.name)} [shape=box label={label}{note[1] if note else ''}];")
     for a in sorted(net.arcs, key=lambda a: (a.source.name, a.target.name)):
         src = ("p:" if isinstance(a.source, PetriNet.Place) else "t:") + a.source.name
         dst = ("p:" if isinstance(a.target, PetriNet.Place) else "t:") + a.target.name

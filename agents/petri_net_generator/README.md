@@ -21,13 +21,16 @@ output is PNML for external Petri-net tools (for example the
 | `ir` | `ir` (object) | a process-algebra IR, e.g. after clarification or editing → net | no |
 
 Optional fields: `model_name`, `output_formats` (`["pnml"]` by default; add `"dot"`),
-`check_soundness` (default `true`).
+`check_soundness` (default `true`), `source_run_id` (the `text_to_bpmn` run the input comes from).
 
 - **`bpmn_xml`:** parsed with a hardened lxml parser (no DTDs, entity expansion or network access)
   and checked against an allow-list before conversion. Supported: start/end events, tasks (all task
   types), sequence flows, exclusive and parallel gateways, and lanes/pools of a single process.
+  A **sub-process** (or call activity) becomes a single transition, with a warning that the net is
+  not accurate: the steps inside it are left out. The PNML notes which transitions these are
+  (`toolspecific`), and the viewer draws them with a double border and "(sub-process)".
   Inclusive gateways are converted with a warning (PM4Py heuristic, not verified). Anything else
-  (sub-processes, boundary/intermediate events, event-based/complex gateways, message flows, loop
+  (event sub-processes, boundary/intermediate events, event-based/complex gateways, message flows, loop
   markers, multiple processes) is **rejected with a structured error** instead of being silently
   dropped.
 - **`text`:** one structured LLM call (`LLMProvider.generate_json`) produces a typed, versioned
@@ -66,6 +69,8 @@ larger than `PETRI_NET_MAX_INLINE_PNML_BYTES` is only returned by reference (`pn
 | `exporters.py` | PNML (stable IDs) and DOT. |
 | `config.py` | Environment-backed limits. |
 | `from_bpmn_run.py` | Command line: convert a saved `text_to_bpmn` run (see below). |
+| `uploads.py` | Stores an uploaded PNML net. |
+| `compare.py` | Compare two nets: pairing, differences, LLM explanation. |
 | `demo/` | Viewer web app: `main.py` (FastAPI), `view.py` (PNML → view model, token game, DOT), `static/index.html`. |
 
 ## Running
@@ -106,9 +111,17 @@ service also serves the agent contract (`/agent/manifest`, `/agent/invoke_sync`,
 uv run uvicorn agents.petri_net_generator.demo.main:app --port 8210     # open http://localhost:8210
 ```
 
-- **Open a net:** pick one saved by the generator (`storage/runs/<pnml_ref>/net.pnml`), convert a
-  saved `text_to_bpmn` run with one click, or upload/paste any `.pnml` file. `/?ref=<pnml_ref>`
+- **Open a net:** pick one saved by the generator (`storage/runs/<pnml_ref>/net.pnml`), generate
+  one from a BPMN model, or upload/paste any `.pnml` file,
+  which **Add to saved nets** then stores as it is. `/?ref=<pnml_ref>`
   opens a saved net directly.
+- **BPMN models:** the saved `text_to_bpmn` runs, each with the number of nets made from it. For the
+  selected one, *Show only this model's nets* filters the saved nets. A net is recognized by the run
+  id and the hash of the BPMN XML stored with it; nets saved before these were recorded show
+  "BPMN model not recorded". "Model changed since" marks nets of an earlier version of the model.
+- **Compare nets** (tab; link: `/?compare=<ref>,<ref>`): colours and lists the transitions, places and
+  arcs that two saved nets do not share (`compare.py`, no LLM). It compares the structure: nets built
+  differently may still behave the same. *Explain differences with AI* asks the LLM.
 - **Delete a net:** the bin icon next to a saved net deletes its run folder after a confirmation.
 - **Token game:** enabled transitions are drawn in green. Click one in the diagram (or in the
   *Enabled transitions* list) to fire it. The page shows the fired sequence and the current marking,
@@ -133,7 +146,9 @@ before they reach PM4Py. The API is stateless: each request carries the PNML (or
 
 | Endpoint | Purpose |
 | --- | --- |
-| `GET /api/nets` | Saved nets, newest first (name, input type, size, soundness). |
+| `GET /api/nets` | Saved nets, newest first (name, input type, size, soundness, the BPMN run it was made from). |
+| `GET /api/compare?a=&b=`, `POST /api/compare/explain` | Compare two saved nets / explain the differences with the LLM. |
+| `POST /api/nets` | `{pnml, name?}` → add an uploaded net to the saved ones. |
 | `GET /api/nets/{ref}/pnml` | Download a saved net. |
 | `DELETE /api/nets/{ref}` | Delete a saved net and its run folder. |
 | `POST /api/view` | `{pnml` or `ref, marking?, rankdir?, analyze?}` → nodes, enabled transitions, status, DOT, findings, soundness. |
@@ -179,7 +194,7 @@ paths, `ir.json`.
 
 ## Tests
 
-`tests/petri_net_generator/` (60 tests, including the `from_bpmn_run` command and the viewer demo) and `tests/test_coordinator_petri_net.py`. They assert
+`tests/petri_net_generator/` (63 tests, including the `from_bpmn_run` command and the viewer demo) and `tests/test_coordinator_petri_net.py`. They assert
 behaviour through enumerated traces, check that PNML round-trips through PM4Py, and include an
 end-to-end text → BPMN → Petri net demo, which `-s` prints:
 

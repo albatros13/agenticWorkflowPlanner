@@ -27,6 +27,7 @@ import sys
 from pathlib import Path
 
 from agents.contract import AgentRequest
+from agents.runs import is_run_id
 from agents.storage import agent_storage
 
 from .agent import GENERATE_PETRI_NET, PetriNetGeneratorHandler
@@ -54,6 +55,15 @@ def resolve_run(ref: str, runs_dir: Path) -> Path:
     return run
 
 
+def _process_name(run: Path) -> str:
+    """The name that the model got when it was cloned, else the name of the process."""
+    for artifact in ("origin", "ir"):
+        data = _artifact(run, artifact)
+        if isinstance(data, dict) and data.get("name"):
+            return data["name"]
+    return ""
+
+
 def list_runs(runs_dir: Path) -> list[dict]:
     if not runs_dir.is_dir():
         return []
@@ -63,8 +73,7 @@ def list_runs(runs_dir: Path) -> list[dict]:
         if not bpmn.exists():
             continue
         saved = json.loads(bpmn.read_text(encoding="utf-8")).get("saved_at", "")
-        ir = _artifact(run, "ir") or {}
-        rows.append({"run_id": run.name, "saved_at": saved[:19], "process": ir.get("name", ""),
+        rows.append({"run_id": run.name, "saved_at": saved[:19], "process": _process_name(run),
                      "ir": (run / "ir.json").exists()})
     return sorted(rows, key=lambda r: r["saved_at"])
 
@@ -77,7 +86,9 @@ def convert_run(run: Path, *, source: str = "bpmn", handler: PetriNetGeneratorHa
         raise FileNotFoundError(f"run {run.name!r} has no {_ARTIFACT[source]}.json artifact")
     payload = {"input_type": _INPUT_TYPE[source], _INPUT_TYPE[source]: data,
                "output_formats": ["pnml", "dot"] if dot else ["pnml"], "check_soundness": check_soundness}
-    name = (_artifact(run, "ir") or {}).get("name")
+    if is_run_id(run.name):
+        payload["source_run_id"] = run.name
+    name = _process_name(run)
     if name:
         payload["model_name"] = name
     result = (handler or PetriNetGeneratorHandler()).handle(

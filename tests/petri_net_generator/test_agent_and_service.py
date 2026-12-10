@@ -97,7 +97,7 @@ def test_http_service():
 
     assert client.post("/generate", json={"input_type": "ir", "ir": REQUEST_IR}).status_code == 200
     assert client.post("/generate", json={"input_type": "bpmn_xml"}).status_code == 422  # missing field
-    bad = client.post("/generate", json={"input_type": "bpmn_xml", "bpmn_xml": MINIMAL.replace("<task", "<subProcess")})
+    bad = client.post("/generate", json={"input_type": "bpmn_xml", "bpmn_xml": MINIMAL.replace("<task", "<intermediateCatchEvent")})
     assert bad.status_code == 422 and bad.json()["errors"][0]["code"] == "unsupported_bpmn_element"
 
     contract = client.post("/agent/invoke_sync", json={"intent": GENERATE_PETRI_NET,

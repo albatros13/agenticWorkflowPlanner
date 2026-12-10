@@ -98,8 +98,11 @@ def structural_findings(net: PetriNet, im: Marking, fm: Marking) -> list[Finding
     sources = [p for p in net.places if not p.in_arcs]
     sinks = [p for p in net.places if not p.out_arcs]
     if len(sources) != 1:
+        # Usually a BPMN step that no flow leads to; say which.
+        orphans = sorted({a.target.label for p in sources if p not in im for a in p.out_arcs if a.target.label})
         add(Severity.error, "source_place_count",
-            f"Expected exactly one source place (no incoming arcs), found {len(sources)}.",
+            f"Expected exactly one source place (no incoming arcs), found {len(sources)}."
+            + (f" Nothing leads to: {', '.join(orphans)}." if orphans else ""),
             [p.name for p in sources])
     if len(sinks) != 1:
         add(Severity.error, "sink_place_count",

@@ -8,7 +8,14 @@
 <style>
   :root { --sidebar:340px; }
   #paste { height:110px; margin-top:8px; }
-  #nets { max-height:300px; }
+  #models { max-height:330px; } #nets { max-height:300px; }
+  #model { margin-top:10px; padding-top:10px; border-top:1px solid var(--line); }
+  label.check { display:flex; gap:8px; align-items:center; margin-top:10px; }
+  .row.filter { margin:0 0 8px; justify-content:space-between; flex-wrap:nowrap; font-size:12px; color:var(--muted); }
+  .item .badge { margin-top:4px; }
+  .diff-canvas { height:360px; background:#fff; border:1px solid var(--line); border-radius:10px; overflow:hidden; }
+  .diff-canvas svg { width:100%; height:100%; }
+  .diff-canvas g.focus polygon, .diff-canvas g.focus path, .diff-canvas g.focus ellipse { stroke:var(--accent); stroke-width:4; }
   .toolbar h3 { margin:0; font-size:15px; }
   .toolbar .badges { margin:4px 0 0; }
   #canvas { height:560px; background:#fff; border:1px solid var(--line); border-radius:10px; overflow:hidden; position:relative; }
@@ -31,21 +38,31 @@
   <h1>Petri net viewer</h1>
   <p>Open a PNML net (saved by the Petri net generator, converted from a text→BPMN run, or your own file) and play the token game: click a green transition to fire it.</p>
 </header>
+<nav class="views" role="tablist">
+  <button type="button" role="tab" id="tab-view" aria-controls="view-view" aria-selected="true">View</button>
+  <button type="button" role="tab" id="tab-compare" aria-controls="view-compare" aria-selected="false">Compare nets</button>
+</nav>
 
-<div class="wrap">
+<div class="wrap" id="view-view" role="tabpanel" aria-labelledby="tab-view">
   <div class="col">
     <div class="card">
-      <h2>Saved nets</h2>
-      <ul class="items" id="nets"><li class="muted">Loading…</li></ul>
-      <div class="row"><button class="small" id="refresh">Refresh</button><span class="muted" id="runsdir"></span></div>
+      <h2>BPMN models</h2>
+      <ul class="items" id="models" role="listbox" aria-label="BPMN models"><li class="muted">Loading…</li></ul>
+      <div id="model" hidden>
+        <div id="model-nets"></div>
+        <label class="check"><input type="checkbox" id="onlymodel" /> Show only this model's nets under Saved nets</label>
+        <div class="row">
+          <select id="convsource" style="width:auto" aria-label="Convert from"><option value="bpmn">from BPMN XML</option><option value="ir">from graph IR</option></select>
+          <button class="primary" id="convert">Generate Petri net</button>
+        </div>
+        <div id="convert-status"></div>
+      </div>
     </div>
     <div class="card">
-      <h2>Convert a text→BPMN run</h2>
-      <select id="bpmnruns"><option value="">Loading…</option></select>
-      <div class="row">
-        <select id="convsource" style="width:auto"><option value="bpmn">from BPMN XML</option><option value="ir">from graph IR</option></select>
-        <button class="secondary" id="convert">Convert</button>
-      </div>
+      <h2>Saved nets <span class="muted" id="netcount"></span></h2>
+      <div class="row filter" id="filter" hidden><span></span><button class="small" id="showall">Show all</button></div>
+      <ul class="items" id="nets"><li class="muted">Loading…</li></ul>
+      <div class="row"><button class="small" id="refresh">Refresh</button><span class="muted" id="runsdir"></span></div>
     </div>
     <div class="card">
       <h2>Open a PNML file</h2>
@@ -61,6 +78,7 @@
       <div class="toolbar">
         <div><h3 id="title">No net selected</h3><div class="badges" id="badges"></div></div>
         <div class="row" style="margin-top:0">
+          <button class="primary small" id="save" hidden>Add to saved nets</button>
           <button class="small" id="undo" disabled>Undo</button>
           <button class="small" id="reset" disabled>Reset</button>
           <button class="small" id="rankdir" disabled>Top → bottom</button>
@@ -69,7 +87,7 @@
           <button class="small" id="dlsvg" disabled>SVG</button>
         </div>
       </div>
-      <div id="canvas"><div class="empty">Select a saved net, convert a run, or open a PNML file.</div></div>
+      <div id="canvas"><div class="empty">Select a saved net, generate one from a BPMN model, or open a PNML file.</div></div>
     </div>
     <div class="grid3">
       <div class="card"><h2>Enabled transitions</h2><div class="chips" id="enabled"><span class="muted">—</span></div><div id="status"></div></div>
@@ -80,13 +98,43 @@
   </div>
 </div>
 
+<!-- COMPARE -->
+<div class="col view-compare" id="view-compare" role="tabpanel" aria-labelledby="tab-compare" hidden>
+  <div class="card">
+    <h2>Compare two saved nets</h2>
+    <div class="picker">
+      <label>Net A <select id="cmp-a"></select></label>
+      <button type="button" id="cmp-swap" title="Swap A and B" aria-label="Swap A and B">⇄</button>
+      <label>Net B <select id="cmp-b"></select></label>
+      <button class="primary" type="button" id="cmp-go">Compare</button>
+    </div>
+    <div id="cmp-status"></div>
+  </div>
+  <div class="col" id="cmp-result" hidden>
+    <div class="card">
+      <div class="toolbar"><h2>Summary</h2><button class="primary" type="button" id="cmp-explain">Explain differences with AI</button></div>
+      <div class="badges" id="cmp-badges"></div>
+      <div id="cmp-explanation" aria-live="polite"></div>
+    </div>
+    <div class="card">
+      <div class="toolbar"><h2 class="plain" id="cmp-title-a">Net A</h2><button class="small" type="button" id="cmp-fit-a">Fit</button></div>
+      <p class="hint"><span class="key missing"><i></i>missing in the other net</span><span class="key different"><i></i>different in the other net</span><span class="key"><i></i>the same in both</span></p>
+      <div class="diff-canvas" id="cmp-canvas-a"></div>
+      <div class="toolbar" style="margin-top:14px"><h2 class="plain" id="cmp-title-b">Net B</h2><button class="small" type="button" id="cmp-fit-b">Fit</button></div>
+      <div class="diff-canvas" id="cmp-canvas-b"></div>
+    </div>
+    <div class="col diff-lists" id="cmp-lists"></div>
+  </div>
+</div>
+
 <!-- Graphviz compiled to WebAssembly renders the DOT; svg-pan-zoom adds zoom/pan. -->
 <script src="https://cdn.jsdelivr.net/npm/@viz-js/viz@3/lib/viz-standalone.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/svg-pan-zoom@3.6.2/dist/svg-pan-zoom.min.js"></script>
 <script>
 const $ = id => document.getElementById(id);
 const { esc } = DemoUI;
-const state = { source: null, view: null, history: [], rankdir: "LR", name: "", pz: null, svgText: "" };
+const state = { source: null, view: null, history: [], rankdir: "LR", name: "", pz: null, svgText: "",
+                nets: [], models: [], model: null };   // model: the run id of the selected BPMN model
 let vizPromise = null;
 
 async function api(path, body, method = "GET") {
@@ -114,34 +162,78 @@ async function removeNet(net, button) {
   try {
     await api(`/api/nets/${encodeURIComponent(net.ref)}`, undefined, "DELETE");
     if (state.source?.ref === net.ref) closeNet();
+    if (diff.shown && Object.values(diff.shown).includes(net.ref)) { diff.shown = null; $("cmp-result").hidden = true; }
   } catch (e) { showError(e); }
   await loadNets();
 }
 
+const plural = (n, what) => `${n} ${what}${n === 1 ? "" : "s"}`;
+const when = t => new Date(t).toLocaleString();
+const modelName = id => state.models.find(m => m.run_id === id)?.process || id;
+const netsOf = id => state.nets.filter(n => n.source_run_id === id);
+
 async function loadNets() {
   try {
     const d = await api("/api/nets");
+    state.nets = d.nets;
     $("runsdir").textContent = d.nets.length ? "" : "none in " + d.runs_dir;
-    $("nets").innerHTML = d.nets.map(n => {
-      const s = n.summary ? `${n.summary.places} places · ${n.summary.transitions} transitions` : "";
-      const sound = n.soundness ? ` · soundness ${n.soundness}` : "";
-      const when = new Date(n.modified * 1000).toLocaleString();
-      return `<li data-ref="${esc(n.ref)}" class="item ${state.source?.ref === n.ref ? "sel" : ""}">${DemoUI.trashButton(n.name || n.ref)}<div class="name">${esc(n.name || n.ref)}</div>
-              <div class="meta">${esc(n.ref)} · ${esc(n.input_type)} · ${esc(when)}</div><div class="meta">${esc(s + sound)}</div></li>`;
-    }).join("") || `<li class="muted">No saved nets yet.</li>`;
-    const byRef = Object.fromEntries(d.nets.map(n => [n.ref, n]));
-    document.querySelectorAll("#nets li[data-ref]").forEach(li => {
-      li.onclick = () => open({ref: li.dataset.ref});
-      li.querySelector(".del").onclick = ev => { ev.stopPropagation(); removeNet(byRef[li.dataset.ref], ev.currentTarget); };
-    });
+    renderNets(); renderModels(); fillPickers();
   } catch (e) { $("nets").innerHTML = `<li class="muted">${esc(e.message)}</li>`; }
 }
-async function loadBpmnRuns() {
+async function loadModels() {
   try {
-    const d = await api("/api/bpmn_runs");
-    $("bpmnruns").innerHTML = d.runs.map(r => `<option value="${esc(r.run_id)}">${esc(r.run_id)} · ${esc(r.process || "untitled")} · ${esc(r.saved_at.replace("T", " "))}</option>`).join("")
-      || `<option value="">No text→BPMN runs</option>`;
-  } catch (e) { $("bpmnruns").innerHTML = `<option value="">${esc(e.message)}</option>`; }
+    state.models = (await api("/api/bpmn_runs")).runs;
+    if (!state.models.some(m => m.run_id === state.model)) { state.model = null; $("onlymodel").checked = false; }
+    renderModels(); renderNets();
+  } catch (e) { $("models").innerHTML = `<li class="muted">${esc(e.message)}</li>`; }
+}
+
+function renderNets() {
+  const only = state.model && $("onlymodel").checked;
+  const nets = only ? netsOf(state.model) : state.nets;
+  $("netcount").textContent = only ? `${nets.length} of ${state.nets.length}` : state.nets.length || "";
+  $("filter").hidden = !only;
+  if (only) $("filter").firstElementChild.textContent = `Only nets of “${modelName(state.model)}”`;
+  $("nets").innerHTML = nets.map(n => {
+    const s = n.summary ? `${n.summary.places} places · ${n.summary.transitions} transitions` : "";
+    const sound = n.soundness ? ` · soundness ${n.soundness}` : "";
+    const origin = n.source_run_id ? `from ${modelName(n.source_run_id)} (${n.source_run_id})`
+      : ["bpmn_xml", "text_to_bpmn_ir"].includes(n.input_type) ? "BPMN model not recorded" : "";
+    return `<li data-ref="${esc(n.ref)}" class="item ${state.source?.ref === n.ref ? "sel" : ""}">${DemoUI.trashButton(n.name || n.ref)}<div class="name">${esc(n.name || n.ref)}</div>
+            <div class="meta">${esc(n.ref)} · ${esc(n.input_type)} · ${esc(when(n.modified * 1000))}</div><div class="meta">${esc(s + sound)}</div>
+            ${origin ? `<div class="meta">${esc(origin)}</div>` : ""}${n.source_current === false ? `<span class="badge warn">model changed since</span>` : ""}</li>`;
+  }).join("") || `<li class="muted">${only ? "No Petri net has been generated from this model yet." : "No saved nets yet."}</li>`;
+  const byRef = Object.fromEntries(nets.map(n => [n.ref, n]));
+  document.querySelectorAll("#nets li[data-ref]").forEach(li => {
+    li.onclick = () => open({ref: li.dataset.ref});
+    li.querySelector(".del").onclick = ev => { ev.stopPropagation(); removeNet(byRef[li.dataset.ref], ev.currentTarget); };
+  });
+}
+
+function renderModels() {
+  const focused = document.activeElement?.closest("#models li")?.dataset.run;
+  $("models").innerHTML = state.models.map(m => {
+    const n = netsOf(m.run_id).length, sel = m.run_id === state.model;
+    return `<li data-run="${esc(m.run_id)}" class="item ${sel ? "sel" : ""}" role="option" aria-selected="${sel}" tabindex="0"><div class="name">${esc(m.process || "Untitled process")}</div>
+            <div class="meta">${esc(m.run_id)} · ${esc(m.saved_at.replace("T", " "))}</div>
+            <span class="badge ${n ? "ok" : ""}">${n ? plural(n, "Petri net") : "no Petri net yet"}</span></li>`;
+  }).join("") || `<li class="muted">No text→BPMN runs.</li>`;
+  document.querySelectorAll("#models li[data-run]").forEach(li => {
+    li.onclick = () => selectModel(li.dataset.run);
+    li.onkeydown = e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); selectModel(li.dataset.run); } };
+    if (li.dataset.run === focused) li.focus({preventScroll: true});
+  });
+  $("model").hidden = !state.model;
+  if (!state.model) return;
+  const nets = netsOf(state.model), old = nets.filter(n => n.source_current === false).length;
+  DemoUI.notify($("model-nets"), !nets.length ? "No Petri net has been generated from this model yet."
+    : `${plural(nets.length, "Petri net")} already generated from this model${old ? `; ${old === nets.length ? "the model has changed since" : `${old} before its latest change`}` : ""}.`,
+    nets.length && old === nets.length ? "warning" : nets.length ? "success" : "info");
+}
+function selectModel(run) {
+  state.model = run;
+  DemoUI.notify($("convert-status"), "");
+  renderModels(); renderNets();
 }
 
 // --- viewer ---------------------------------------------------------------------------------
@@ -160,13 +252,13 @@ async function open(source) {
 function closeNet() {
   Object.assign(state, {source: null, view: null, history: [], pz: null, svgText: "", analysis: null});
   $("title").textContent = "No net selected";
-  $("canvas").innerHTML = `<div class="empty">Select a saved net, convert a run, or open a PNML file.</div>`;
+  $("canvas").innerHTML = `<div class="empty">Select a saved net, generate one from a BPMN model, or open a PNML file.</div>`;
   $("enabled").innerHTML = `<span class="muted">—</span>`;
   $("marking").innerHTML = `<tr><td class="muted">—</td></tr>`;
   ["badges", "trace"].forEach(id => $(id).textContent = "");
   DemoUI.notify($("status"), "");
   $("notrace").hidden = false;
-  $("analysis").hidden = true;
+  $("analysis").hidden = $("save").hidden = true;
   ["undo", "reset", "rankdir", "fit", "dlpnml", "dlsvg"].forEach(id => $(id).disabled = true);
   if (location.search) history.replaceState(null, "", location.pathname);   // drop a ?ref= link to it
 }
@@ -202,6 +294,7 @@ async function render(view, fit) {
     if (keep) { state.pz.zoom(keep.zoom); state.pz.pan(keep.pan); }
   }
   // header + panels
+  $("save").hidden = !state.source.pnml;
   $("title").textContent = view.name || state.source.ref || "PNML";
   const st = {running: ["ok", "running"], final: ["ok", "final marking reached"], deadlock: ["bad", "deadlock"], dead: ["warn", "no transition enabled"]}[view.status];
   const a = state.analysis || {};
@@ -242,14 +335,38 @@ function download(name, text, type) {
 }
 
 // --- wiring ---------------------------------------------------------------------------------
-$("refresh").onclick = () => { loadNets(); loadBpmnRuns(); };
+$("refresh").onclick = () => { loadNets(); loadModels(); };
+$("onlymodel").onchange = renderNets;
+$("showall").onclick = () => { $("onlymodel").checked = false; renderNets(); };
 $("show").onclick = () => $("paste").value.trim() ? open({pnml: $("paste").value}) : showError("Paste a PNML document first.");
-$("file").onchange = async e => { const f = e.target.files[0]; if (f) { $("paste").value = await f.text(); open({pnml: $("paste").value}); } e.target.value = ""; };
+$("file").onchange = async e => { const f = e.target.files[0]; if (f) { $("paste").value = await f.text(); open({pnml: $("paste").value, file: f.name}); } e.target.value = ""; };
 $("convert").onclick = async () => {
-  const run = $("bpmnruns").value; if (!run) return;
+  const run = state.model; if (!run) return;
   showError(null); $("convert").disabled = true;
-  try { const r = await api("/api/convert", {run_id: run, source: $("convsource").value}); await loadNets(); await open({ref: r.ref}); }
-  catch (e) { showError(e); } finally { $("convert").disabled = false; }
+  DemoUI.notify($("convert-status"), "Generating…", "busy");
+  let result = ["", "info"];
+  try {
+    const r = await api("/api/convert", {run_id: run, source: $("convsource").value});
+    const said = [...r.errors.map(e => "The net is not valid. " + e.message), ...r.warnings.map(w => w.message)];
+    if (said.length) result = [said.join("\n"), r.errors.length ? "error" : "warning"];
+    await open({ref: r.ref});
+  } catch (e) { result = [e, "error"]; await loadNets(); }
+  finally { $("convert").disabled = false; }
+  if (state.model === run) DemoUI.notify($("convert-status"), ...result);
+};
+$("save").onclick = async () => {
+  const source = state.source, title = source.file ? source.file.replace(/\.[^.]*$/, "") : "Uploaded net";   // PM4Py names it "imported_<time>"
+  const name = prompt("Add this net to the saved nets as:", title);
+  if (name === null) return;
+  showError(null); $("save").disabled = true;
+  try {
+    const {ref} = await api("/api/nets", {pnml: source.pnml, name: name.trim() || title});
+    $("onlymodel").checked = false;   // it would hide the new net
+    if (state.source === source) { state.source = {ref}; await rerender(state.view.marking, false); }
+    await loadNets();
+    document.querySelector("#nets .sel")?.scrollIntoView({block: "nearest"});
+    DemoUI.notify($("error"), "Added to the saved nets.", "success");
+  } catch (e) { showError(e); } finally { $("save").disabled = false; }
 };
 $("undo").onclick = () => { const h = state.history.pop(); if (h) rerender(h.marking, false).catch(showError); };
 $("reset").onclick = () => { state.history = []; rerender(null, false).catch(showError); };
@@ -260,9 +377,155 @@ $("dlpnml").onclick = async () => {
   if (state.source.pnml) return download("net.pnml", state.source.pnml, "application/xml");
   download(`${state.source.ref}.pnml`, await api(`/api/nets/${encodeURIComponent(state.source.ref)}/pnml`), "application/xml");
 };
-loadNets(); loadBpmnRuns();
-const preset = new URLSearchParams(location.search).get("ref");   // deep link: /?ref=<pnml_ref>
-if (preset) open({ref: preset});
+
+// --- tabs -----------------------------------------------------------------------------------
+function refit(pz) { if (pz) { pz.resize(); pz.fit(); pz.center(); } }
+function showView(name) {
+  for (const v of ["view", "compare"]) {
+    $("view-" + v).hidden = v !== name;
+    $("tab-" + v).setAttribute("aria-selected", v === name);
+  }
+  (name === "view" ? [state.pz] : Object.values(diff.pz)).forEach(pz => { try { refit(pz); } catch { /* it was drawn while hidden */ } });
+}
+$("tab-view").onclick = () => showView("view");
+$("tab-compare").onclick = () => showView("compare");
+
+// --- compare two saved nets -----------------------------------------------------------------
+const diff = { shown: null, pz: {} };   // shown: the two nets on screen
+const cmpSay = (message, kind) => DemoUI.notify($("cmp-status"), message, kind);
+
+function fillPickers() {
+  const nets = state.nets;
+  const options = nets.map(n => `<option value="${esc(n.ref)}">${esc(n.name || "Unnamed net")} · ${esc(when(n.modified * 1000))} · ${esc(n.ref)}</option>`).join("");
+  ["a", "b"].forEach((side, i) => {
+    const select = $("cmp-" + side), chosen = select.value;
+    select.innerHTML = options || `<option value="">No saved nets</option>`;
+    if (!nets.length) return;
+    const other = i ? $("cmp-a").value : "";
+    const fallback = nets.find(n => n.ref !== other) || nets[0];
+    select.value = nets.some(n => n.ref === chosen) ? chosen : fallback.ref;
+  });
+  $("cmp-go").disabled = $("cmp-swap").disabled = nets.length < 2;
+  if (nets.length < 2) cmpSay("Generate at least two nets to compare them.", "info");
+  else if ($("cmp-status").classList.contains("info")) cmpSay("");
+}
+
+$("cmp-swap").onclick = () => {
+  [$("cmp-a").value, $("cmp-b").value] = [$("cmp-b").value, $("cmp-a").value];
+  if (diff.shown) compareNets();
+};
+$("cmp-go").onclick = () => compareNets();
+
+async function compareNets() {
+  const a = $("cmp-a").value, b = $("cmp-b").value;
+  if (a === b) return cmpSay("Choose two different nets.", "warning");
+  $("cmp-go").disabled = $("cmp-swap").disabled = true;
+  cmpSay("Comparing…", "busy");
+  try {
+    const data = await api("/api/compare?" + new URLSearchParams({a, b}));
+    diff.shown = {a, b};
+    $("cmp-result").hidden = false;   // before drawing: a hidden diagram has no size
+    $("cmp-explanation").innerHTML = "";
+    renderComparison(data);
+    for (const side of ["a", "b"]) {
+      const svg = await renderSvg(data[side].dot);
+      svg.removeAttribute("width"); svg.removeAttribute("height");
+      $("cmp-canvas-" + side).replaceChildren(svg);
+      diff.pz[side] = window.svgPanZoom ? svgPanZoom(svg, {controlIconsEnabled: true, fit: true, center: true, minZoom: 0.1, maxZoom: 20, dblClickZoomEnabled: false}) : null;
+    }
+    cmpSay("");
+    history.replaceState(null, "", "?" + new URLSearchParams({compare: `${a},${b}`}));
+  } catch (e) {
+    diff.shown = null;
+    $("cmp-result").hidden = true;
+    cmpSay(`Could not compare the nets: ${e.message}`, "error");
+  } finally { $("cmp-go").disabled = $("cmp-swap").disabled = false; }
+}
+for (const side of ["a", "b"]) $("cmp-fit-" + side).onclick = () => refit(diff.pz[side]);
+
+function renderComparison(data) {
+  const c = data.comparison;
+  for (const side of ["a", "b"]) $("cmp-title-" + side).textContent = `Net ${side.toUpperCase()}: ${data[side].name || "Unnamed net"} (${data[side].ref})`;
+  $("cmp-badges").innerHTML = c.identical ? `<span class="badge ok">✓ The nets are the same</span>`
+    : ["transitions", "places", "arcs"].map(what => {
+        const s = c.summary[what], n = k => plural(s[k], what.slice(0, -1));
+        return (s.matched ? `<span class="badge ok">${n("matched")} matched</span>` : "")
+          + (s.different ? `<span class="badge warn">${n("different")} different</span>` : "")
+          + (s.only_a ? `<span class="badge bad">${n("only_a")} only in A</span>` : "")
+          + (s.only_b ? `<span class="badge bad">${n("only_b")} only in B</span>` : "");
+      }).join("");
+  $("cmp-explain").disabled = c.identical;
+
+  const node = n => n ? `${esc(n.name)}${n.context ? `<br><span class="muted">${esc(n.context)}</span>` : ""}` : "—";
+  const arc = x => x ? `${esc(x.source)} → ${esc(x.target)}${x.weight !== 1 ? ` <span class="muted">(weight ${x.weight})</span>` : ""}` : "—";
+  const status = {matched: ["", "Matched"], different: ["different", "Different"], only_a: ["missing", "Missing in B"], only_b: ["missing", "Missing in A"]};
+  const detail = d => d.field === "connections" ? "connected differently" : `${esc(d.field)}: ${esc(d.a)} → ${esc(d.b)}`;
+  const table = (rows, show, details) => `<table><tr><th>Status</th><th>Net A</th><th>Net B</th>${details ? "<th>What differs (A → B)</th>" : ""}</tr>${rows.map(r => {
+    const [cls, label] = status[r.status];
+    return `<tr data-a="${esc(r.a?.svg_id || "")}" data-b="${esc(r.b?.svg_id || "")}" tabindex="0"><td><span class="st ${cls}">${label}</span></td><td>${show(r.a)}</td><td>${show(r.b)}</td>${details ? `<td>${r.differences.map(detail).join("<br>")}</td>` : ""}</tr>`;
+  }).join("")}</table>`;
+  const section = matched => [["Transitions", c.transitions, node], ["Places", c.places, node], ["Arcs", c.arcs, arc]].map(([title, all, show]) => {
+    const rows = all.filter(r => (r.status === "matched") === matched);
+    return rows.length ? `<h3>${title} (${rows.length})</h3>${table(rows, show, !matched)}` : "";
+  }).join("");
+  $("cmp-lists").innerHTML = `
+    <div class="card"><h2>Mismatched</h2><p class="hint">Click a row to find it in the drawings. Transitions are paired by name and by their place in the process; places and silent transitions, whose names are generated, by what they connect. Nets that are built differently may still behave the same.</p>${section(false) || `<p class="muted">Nothing differs.</p>`}</div>
+    <div class="card"><h2>Matched</h2>${section(true) || `<p class="muted">Nothing matches.</p>`}</div>`;
+  document.querySelectorAll("#cmp-lists tr[data-a]").forEach(tr => {
+    tr.onclick = () => findInDrawings(tr);
+    tr.onkeydown = e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); findInDrawings(tr); } };
+  });
+}
+
+// Outline the row's item in both drawings and bring it into view.
+const frames = () => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)));   // svg-pan-zoom draws in the next frame
+async function findInDrawings(tr) {
+  document.querySelectorAll("#cmp-lists tr.sel").forEach(x => x.classList.remove("sel"));
+  tr.classList.add("sel");
+  document.querySelectorAll(".diff-canvas g.focus").forEach(g => g.classList.remove("focus"));
+  $("cmp-canvas-" + (tr.dataset.a ? "a" : "b")).scrollIntoView({block: "nearest", behavior: "smooth"});
+  for (const side of ["a", "b"]) {
+    const canvas = $("cmp-canvas-" + side), pz = diff.pz[side];
+    const g = tr.dataset[side] && canvas.querySelector(`g[id="${tr.dataset[side]}"]`);
+    if (!g) continue;
+    g.classList.add("focus");
+    if (!pz) continue;
+    const real = pz.getSizes().realZoom;
+    if (real < 0.8) { pz.zoom(pz.getZoom() * 0.8 / real); await frames(); }
+    const box = g.getBoundingClientRect(), frame = canvas.getBoundingClientRect();
+    pz.panBy({x: frame.x + frame.width / 2 - box.x - box.width / 2, y: frame.y + frame.height / 2 - box.y - box.height / 2});
+  }
+}
+
+$("cmp-explain").onclick = async () => {
+  const asked = diff.shown; if (!asked) return;
+  const box = $("cmp-explanation");
+  $("cmp-explain").disabled = true;
+  box.innerHTML = DemoUI.notice("The AI is reading the differences…", "busy");
+  let html;
+  try {
+    const {explanation, provider} = await api("/api/compare/explain", asked);
+    const badge = {high: "bad", medium: "warn", low: ""};
+    html = `<p>${esc(explanation.summary)}</p>${explanation.differences.length ? `<table><tr><th>Importance</th><th>Difference</th></tr>${
+      explanation.differences.map(d => `<tr><td><span class="badge ${badge[d.importance]}">${esc(d.importance)}</span></td><td><b>${esc(d.title)}</b><br>${esc(d.explanation)}</td></tr>`).join("")}</table>` : ""}
+      <p class="hint">Written by AI (${esc(provider)}) from the two nets; it can be wrong.</p>`;
+  } catch (e) { html = DemoUI.notice(`Could not explain the differences: ${e.message}`, "error"); }
+  if (diff.shown !== asked) return;   // other nets were compared meanwhile
+  box.innerHTML = html;
+  $("cmp-explain").disabled = false;
+};
+
+// --- start ----------------------------------------------------------------------------------
+const preset = new URLSearchParams(location.search);   // deep links: /?ref=<pnml_ref>, /?compare=<pnml_ref>,<pnml_ref>
+const presetCompare = (preset.get("compare") || "").split(",");
+Promise.all([loadNets(), loadModels()]).then(() => {
+  if (presetCompare.length !== 2) return;
+  showView("compare");
+  if (!presetCompare.every(ref => state.nets.some(n => n.ref === ref))) return cmpSay("One of the nets in the link is no longer saved.", "warning");
+  [$("cmp-a").value, $("cmp-b").value] = presetCompare;
+  compareNets();
+});
+if (preset.get("ref")) open({ref: preset.get("ref")});
 </script>
 </body>
 </html>

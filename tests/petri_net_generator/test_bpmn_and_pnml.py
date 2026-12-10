@@ -57,7 +57,7 @@ def test_conversion_ids_are_deterministic():
 
 
 @pytest.mark.parametrize("element, code", [
-    ('<subProcess id="SP"/>', "unsupported_bpmn_element"),
+    ('<subProcess id="SP" triggeredByEvent="true"/>', "unsupported_bpmn_element"),
     ('<boundaryEvent id="B" attachedToRef="A"/>', "unsupported_bpmn_element"),
     ('<intermediateCatchEvent id="I"/>', "unsupported_bpmn_element"),
     ('<eventBasedGateway id="EG"/>', "unsupported_bpmn_element"),
@@ -68,6 +68,43 @@ def test_unsupported_elements_are_errors_not_silently_dropped(element, code):
     with pytest.raises(BpmnConversionError) as exc:
         convert(xml)
     assert code in {f.code for f in exc.value.findings}
+
+
+SUBPROCESS = bpmn(
+    '<startEvent id="S"/><subProcess id="SP" name="Treat &quot;it&quot;"><incoming>f1</incoming><outgoing>f2</outgoing>'
+    '<standardLoopCharacteristics/><startEvent id="iS"/><intermediateCatchEvent id="iC"/>'
+    '<subProcess id="iSP"/><boundaryEvent id="iB" attachedToRef="iSP"/><endEvent id="iE"/>' + flow("i1", "iS", "iC")
+    + flow("i2", "iC", "iE") + '</subProcess><endEvent id="E"/>' + flow("f1", "S", "SP") + flow("f2", "SP", "E"))
+
+
+@pytest.mark.parametrize("tag", ["subProcess", "transaction", "adHocSubProcess"])
+def test_subprocess_becomes_one_annotated_task_with_a_warning(tag):
+    net, im, fm, findings = convert(SUBPROCESS.replace("subProcess", tag))
+    assert visible_traces(net, im, fm) == {('Treat "it"',)}
+    assert check_soundness(net, im, fm, max_states=1000, timeout_s=5)[0] == "passed"
+    [finding] = findings
+    assert finding.code == "subprocess_as_task" and finding.severity == "warning"
+    assert finding.element_ids == ["SP"] and "not an accurate model" in finding.message
+
+    pnml = to_pnml(net, im, fm)
+    back, *_ = import_net_from_string(pnml.encode())  # other tools can still read it
+    assert {t.label for t in back.transitions if t.label} == {'Treat "it"'}
+    assert "(sub-process)" in to_dot(net, im, fm)
+
+    from agents.petri_net_generator.demo.view import build_view, parse_pnml
+
+    view = build_view(parse_pnml(pnml), analyze=True)
+    assert [f["code"] for f in view["findings"]] == ["subprocess_as_task"]
+    assert "(sub-process)" in view["dot"] and "peripheries=2, style" in view["dot"]
+
+    from agents.eflint_verifier.pnml import normalize_pnml
+
+    assert len(normalize_pnml(pnml).transitions) == len(net.transitions)
+
+
+def test_a_step_without_subprocess_is_not_annotated():
+    net, im, fm, _ = convert(MINIMAL)
+    assert "sub" not in to_pnml(net, im, fm).lower()
 
 
 def test_inclusive_gateway_is_flagged_as_approximated():

@@ -42,8 +42,11 @@ def _decision(root: etree._Element, spec: DecisionSpec) -> None:
         decision, d("decisionTable"), attrib={"id": spec.id + "_table", "hitPolicy": "FIRST"}
     )
     for i, measure in enumerate(spec.inputs):
+        # The unit is part of the label only: the cells are tests of plain numbers, and the expression
+        # is the name of the input in FEEL.
+        unit = spec.units.get(measure)
         inp = etree.SubElement(
-            table, d("input"), attrib={"id": f"{spec.id}_in{i}", "label": measure}
+            table, d("input"), attrib={"id": f"{spec.id}_in{i}", "label": f"{measure} ({unit})" if unit else measure}
         )
         expr = etree.SubElement(
             inp, d("inputExpression"), attrib={"id": f"{spec.id}_ie{i}", "typeRef": "number"}

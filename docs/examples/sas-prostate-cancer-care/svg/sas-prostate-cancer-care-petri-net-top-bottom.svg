@@ -1,0 +1,623 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="862pt" height="2132pt" viewBox="0.00 0.00 862.00 2132.00">
+<g id="graph0" class="graph" transform="scale(1 1) rotate(0) translate(4 2128.4)">
+<title>imported_1796929871.4471405</title>
+<polygon fill="white" stroke="none" points="-4,4 -4,-2128.4 858.28,-2128.4 858.28,4 -4,4"/>
+<!-- p:R16 -->
+<g id="p0" class="node">
+<title>p:R16</title>
+<g id="a_p0"><a xlink:title="place R16: 0 token(s)">
+<ellipse fill="none" stroke="#1e293b" cx="411.12" cy="-1126.4" rx="18" ry="18"/>
+</a>
+</g>
+<text xml:space="preserve" text-anchor="middle" x="381.19" y="-1148.3" font-family="Helvetica,sans-Serif" font-size="13.00">R16</text>
+</g>
+<!-- t:A08 -->
+<g id="t7" class="node">
+<title>t:A08</title>
+<g id="a_t7"><a xlink:title="transition Present Decision-Support Output to Healthcare Professional">
+<path fill="#ffffff" stroke="#1e293b" d="M709.5,-1076.4C709.5,-1076.4 422.73,-1076.4 422.73,-1076.4 416.73,-1076.4 410.73,-1070.4 410.73,-1064.4 410.73,-1064.4 410.73,-1052.4 410.73,-1052.4 410.73,-1046.4 416.73,-1040.4 422.73,-1040.4 422.73,-1040.4 709.5,-1040.4 709.5,-1040.4 715.5,-1040.4 721.5,-1046.4 721.5,-1052.4 721.5,-1052.4 721.5,-1064.4 721.5,-1064.4 721.5,-1070.4 715.5,-1076.4 709.5,-1076.4"/>
+<text xml:space="preserve" text-anchor="middle" x="566.12" y="-1055.1" font-family="Helvetica,sans-Serif" font-size="11.00">Present Decision-Support Output to Healthcare Professional</text>
+</a>
+</g>
+</g>
+<!-- p:R16&#45;&gt;t:A08 -->
+<g id="edge18" class="edge">
+<title>p:R16-&gt;t:A08</title>
+<path fill="none" stroke="#475569" d="M427.71,-1118.34C448.94,-1109.29 486.67,-1093.23 517.38,-1080.15"/>
+<polygon fill="#475569" stroke="#475569" points="518.15,-1082.49 523.63,-1077.49 516.23,-1077.98 518.15,-1082.49"/>
+</g>
+<!-- p:R17 -->
+<g id="p1" class="node">
+<title>p:R17</title>
+<g id="a_p1"><a xlink:title="place R17: 0 token(s)">
+<ellipse fill="none" stroke="#1e293b" cx="566.12" cy="-1126.4" rx="18" ry="18"/>
+</a>
+</g>
+<text xml:space="preserve" text-anchor="middle" x="536.19" y="-1148.3" font-family="Helvetica,sans-Serif" font-size="13.00">R17</text>
+</g>
+<!-- p:R17&#45;&gt;t:A08 -->
+<g id="edge19" class="edge">
+<title>p:R17-&gt;t:A08</title>
+<path fill="none" stroke="#475569" d="M566.12,-1108.06C566.12,-1100.99 566.12,-1092.68 566.12,-1084.94"/>
+<polygon fill="#475569" stroke="#475569" points="568.57,-1085.37 566.12,-1078.37 563.67,-1085.37 568.57,-1085.37"/>
+</g>
+<!-- p:ent_A02 -->
+<g id="p2" class="node">
+<title>p:ent_A02</title>
+<g id="a_p2"><a xlink:title="place ent_A02: 0 token(s)">
+<ellipse fill="none" stroke="#1e293b" cx="229.12" cy="-1954.8" rx="18" ry="18"/>
+</a>
+</g>
+<text xml:space="preserve" text-anchor="middle" x="186.9" y="-1976.7" font-family="Helvetica,sans-Serif" font-size="13.00">ent_A02</text>
+</g>
+<!-- t:A02 -->
+<g id="t1" class="node">
+<title>t:A02</title>
+<g id="a_t1"><a xlink:title="transition Retrieve Patient Clinical Record from HUVM Platform">
+<path fill="#ffffff" stroke="#1e293b" d="M355.66,-1904.8C355.66,-1904.8 102.58,-1904.8 102.58,-1904.8 96.58,-1904.8 90.58,-1898.8 90.58,-1892.8 90.58,-1892.8 90.58,-1880.8 90.58,-1880.8 90.58,-1874.8 96.58,-1868.8 102.58,-1868.8 102.58,-1868.8 355.66,-1868.8 355.66,-1868.8 361.66,-1868.8 367.66,-1874.8 367.66,-1880.8 367.66,-1880.8 367.66,-1892.8 367.66,-1892.8 367.66,-1898.8 361.66,-1904.8 355.66,-1904.8"/>
+<text xml:space="preserve" text-anchor="middle" x="229.12" y="-1883.5" font-family="Helvetica,sans-Serif" font-size="11.00">Retrieve Patient Clinical Record from HUVM Platform</text>
+</a>
+</g>
+</g>
+<!-- p:ent_A02&#45;&gt;t:A02 -->
+<g id="edge20" class="edge">
+<title>p:ent_A02-&gt;t:A02</title>
+<path fill="none" stroke="#475569" d="M229.12,-1936.46C229.12,-1929.39 229.12,-1921.08 229.12,-1913.34"/>
+<polygon fill="#475569" stroke="#475569" points="231.57,-1913.77 229.12,-1906.77 226.67,-1913.77 231.57,-1913.77"/>
+</g>
+<!-- p:ent_A03 -->
+<g id="p3" class="node">
+<title>p:ent_A03</title>
+<g id="a_p3"><a xlink:title="place ent_A03: 0 token(s)">
+<ellipse fill="none" stroke="#1e293b" cx="229.12" cy="-1818.8" rx="18" ry="18"/>
+</a>
+</g>
+<text xml:space="preserve" text-anchor="middle" x="186.9" y="-1840.7" font-family="Helvetica,sans-Serif" font-size="13.00">ent_A03</text>
+</g>
+<!-- t:A03 -->
+<g id="t2" class="node">
+<title>t:A03</title>
+<g id="a_t2"><a xlink:title="transition Load Synthetic Patient Data (OMOP CDM v5.4)">
+<path fill="#ffffff" stroke="#1e293b" d="M341.92,-1768.8C341.92,-1768.8 116.32,-1768.8 116.32,-1768.8 110.32,-1768.8 104.32,-1762.8 104.32,-1756.8 104.32,-1756.8 104.32,-1744.8 104.32,-1744.8 104.32,-1738.8 110.32,-1732.8 116.32,-1732.8 116.32,-1732.8 341.92,-1732.8 341.92,-1732.8 347.92,-1732.8 353.92,-1738.8 353.92,-1744.8 353.92,-1744.8 353.92,-1756.8 353.92,-1756.8 353.92,-1762.8 347.92,-1768.8 341.92,-1768.8"/>
+<text xml:space="preserve" text-anchor="middle" x="229.12" y="-1747.5" font-family="Helvetica,sans-Serif" font-size="11.00">Load Synthetic Patient Data (OMOP CDM v5.4)</text>
+</a>
+</g>
+</g>
+<!-- p:ent_A03&#45;&gt;t:A03 -->
+<g id="edge21" class="edge">
+<title>p:ent_A03-&gt;t:A03</title>
+<path fill="none" stroke="#475569" d="M229.12,-1800.46C229.12,-1793.39 229.12,-1785.08 229.12,-1777.34"/>
+<polygon fill="#475569" stroke="#475569" points="231.57,-1777.77 229.12,-1770.77 226.67,-1777.77 231.57,-1777.77"/>
+</g>
+<!-- p:ent_A04 -->
+<g id="p4" class="node">
+<title>p:ent_A04</title>
+<g id="a_p4"><a xlink:title="place ent_A04: 0 token(s)">
+<ellipse fill="none" stroke="#1e293b" cx="229.12" cy="-1682.8" rx="18" ry="18"/>
+</a>
+</g>
+<text xml:space="preserve" text-anchor="middle" x="186.9" y="-1704.7" font-family="Helvetica,sans-Serif" font-size="13.00">ent_A04</text>
+</g>
+<!-- t:A04 -->
+<g id="t3" class="node">
+<title>t:A04</title>
+<g id="a_t3"><a xlink:title="transition Ingest ICP Reference Knowledge via RAG">
+<path fill="#ffffff" stroke="#1e293b" d="M329.09,-1632.8C329.09,-1632.8 129.15,-1632.8 129.15,-1632.8 123.15,-1632.8 117.15,-1626.8 117.15,-1620.8 117.15,-1620.8 117.15,-1608.8 117.15,-1608.8 117.15,-1602.8 123.15,-1596.8 129.15,-1596.8 129.15,-1596.8 329.09,-1596.8 329.09,-1596.8 335.09,-1596.8 341.09,-1602.8 341.09,-1608.8 341.09,-1608.8 341.09,-1620.8 341.09,-1620.8 341.09,-1626.8 335.09,-1632.8 329.09,-1632.8"/>
+<text xml:space="preserve" text-anchor="middle" x="229.12" y="-1611.5" font-family="Helvetica,sans-Serif" font-size="11.00">Ingest ICP Reference Knowledge via RAG</text>
+</a>
+</g>
+</g>
+<!-- p:ent_A04&#45;&gt;t:A04 -->
+<g id="edge22" class="edge">
+<title>p:ent_A04-&gt;t:A04</title>
+<path fill="none" stroke="#475569" d="M229.12,-1664.46C229.12,-1657.39 229.12,-1649.08 229.12,-1641.34"/>
+<polygon fill="#475569" stroke="#475569" points="231.57,-1641.77 229.12,-1634.77 226.67,-1641.77 231.57,-1641.77"/>
+</g>
+<!-- p:ent_A06 -->
+<g id="p5" class="node">
+<title>p:ent_A06</title>
+<g id="a_p5"><a xlink:title="place ent_A06: 0 token(s)">
+<ellipse fill="none" stroke="#1e293b" cx="318.12" cy="-1270.4" rx="18" ry="18"/>
+</a>
+</g>
+<text xml:space="preserve" text-anchor="middle" x="275.9" y="-1292.3" font-family="Helvetica,sans-Serif" font-size="13.00">ent_A06</text>
+</g>
+<!-- t:A06 -->
+<g id="t5" class="node">
+<title>t:A06</title>
+<g id="a_t5"><a xlink:title="transition Scenario 1 – Patient Position Summarisation (stands for a sub-process)">
+<path fill="#ffffff" stroke="#1e293b" d="M425.12,-1216.4C425.12,-1216.4 211.12,-1216.4 211.12,-1216.4 205.12,-1216.4 199.12,-1210.4 199.12,-1204.4 199.12,-1204.4 199.12,-1192.4 199.12,-1192.4 199.12,-1186.4 205.12,-1180.4 211.12,-1180.4 211.12,-1180.4 425.12,-1180.4 425.12,-1180.4 431.12,-1180.4 437.12,-1186.4 437.12,-1192.4 437.12,-1192.4 437.12,-1204.4 437.12,-1204.4 437.12,-1210.4 431.12,-1216.4 425.12,-1216.4"/>
+<path fill="none" stroke="#1e293b" d="M429.12,-1220.4C429.12,-1220.4 207.12,-1220.4 207.12,-1220.4 201.12,-1220.4 195.12,-1214.4 195.12,-1208.4 195.12,-1208.4 195.12,-1188.4 195.12,-1188.4 195.12,-1182.4 201.12,-1176.4 207.12,-1176.4 207.12,-1176.4 429.12,-1176.4 429.12,-1176.4 435.12,-1176.4 441.12,-1182.4 441.12,-1188.4 441.12,-1188.4 441.12,-1208.4 441.12,-1208.4 441.12,-1214.4 435.12,-1220.4 429.12,-1220.4"/>
+<text xml:space="preserve" text-anchor="middle" x="318.12" y="-1201.7" font-family="Helvetica,sans-Serif" font-size="11.00">Scenario 1 – Patient Position Summarisation</text>
+<text xml:space="preserve" text-anchor="middle" x="318.12" y="-1188.5" font-family="Helvetica,sans-Serif" font-size="11.00">(sub-process)</text>
+</a>
+</g>
+</g>
+<!-- p:ent_A06&#45;&gt;t:A06 -->
+<g id="edge23" class="edge">
+<title>p:ent_A06-&gt;t:A06</title>
+<path fill="none" stroke="#475569" d="M318.12,-1252.1C318.12,-1245.14 318.12,-1236.92 318.12,-1229.06"/>
+<polygon fill="#475569" stroke="#475569" points="320.57,-1229.27 318.12,-1222.27 315.67,-1229.27 320.57,-1229.27"/>
+</g>
+<!-- p:ent_A07 -->
+<g id="p6" class="node">
+<title>p:ent_A07</title>
+<g id="a_p6"><a xlink:title="place ent_A07: 0 token(s)">
+<ellipse fill="none" stroke="#1e293b" cx="472.12" cy="-1270.4" rx="18" ry="18"/>
+</a>
+</g>
+<text xml:space="preserve" text-anchor="middle" x="429.9" y="-1292.3" font-family="Helvetica,sans-Serif" font-size="13.00">ent_A07</text>
+</g>
+<!-- t:A07 -->
+<g id="t6" class="node">
+<title>t:A07</title>
+<g id="a_t6"><a xlink:title="transition Scenario 2 – Next-Step Suggestion (stands for a sub-process)">
+<path fill="#ffffff" stroke="#1e293b" d="M650.2,-1216.4C650.2,-1216.4 482.04,-1216.4 482.04,-1216.4 476.04,-1216.4 470.04,-1210.4 470.04,-1204.4 470.04,-1204.4 470.04,-1192.4 470.04,-1192.4 470.04,-1186.4 476.04,-1180.4 482.04,-1180.4 482.04,-1180.4 650.2,-1180.4 650.2,-1180.4 656.2,-1180.4 662.2,-1186.4 662.2,-1192.4 662.2,-1192.4 662.2,-1204.4 662.2,-1204.4 662.2,-1210.4 656.2,-1216.4 650.2,-1216.4"/>
+<path fill="none" stroke="#1e293b" d="M654.2,-1220.4C654.2,-1220.4 478.04,-1220.4 478.04,-1220.4 472.04,-1220.4 466.04,-1214.4 466.04,-1208.4 466.04,-1208.4 466.04,-1188.4 466.04,-1188.4 466.04,-1182.4 472.04,-1176.4 478.04,-1176.4 478.04,-1176.4 654.2,-1176.4 654.2,-1176.4 660.2,-1176.4 666.2,-1182.4 666.2,-1188.4 666.2,-1188.4 666.2,-1208.4 666.2,-1208.4 666.2,-1214.4 660.2,-1220.4 654.2,-1220.4"/>
+<text xml:space="preserve" text-anchor="middle" x="566.12" y="-1201.7" font-family="Helvetica,sans-Serif" font-size="11.00">Scenario 2 – Next-Step Suggestion</text>
+<text xml:space="preserve" text-anchor="middle" x="566.12" y="-1188.5" font-family="Helvetica,sans-Serif" font-size="11.00">(sub-process)</text>
+</a>
+</g>
+</g>
+<!-- p:ent_A07&#45;&gt;t:A07 -->
+<g id="edge24" class="edge">
+<title>p:ent_A07-&gt;t:A07</title>
+<path fill="none" stroke="#475569" d="M486.39,-1258.77C498.17,-1250 515.38,-1237.18 530.8,-1225.7"/>
+<polygon fill="#475569" stroke="#475569" points="531.92,-1227.92 536.07,-1221.78 528.99,-1223.99 531.92,-1227.92"/>
+</g>
+<!-- p:ent_A12 -->
+<g id="p7" class="node">
+<title>p:ent_A12</title>
+<g id="a_p7"><a xlink:title="place ent_A12: 0 token(s)">
+<ellipse fill="none" stroke="#1e293b" cx="680.12" cy="-450" rx="18" ry="18"/>
+</a>
+</g>
+<text xml:space="preserve" text-anchor="middle" x="637.9" y="-471.9" font-family="Helvetica,sans-Serif" font-size="13.00">ent_A12</text>
+</g>
+<!-- t:A12 -->
+<g id="t11" class="node">
+<title>t:A12</title>
+<g id="a_t11"><a xlink:title="transition Prostate Cancer Treatment Selection (stands for a sub-process)">
+<path fill="#ffffff" stroke="#1e293b" d="M767.24,-396C767.24,-396 592.99,-396 592.99,-396 586.99,-396 580.99,-390 580.99,-384 580.99,-384 580.99,-372 580.99,-372 580.99,-366 586.99,-360 592.99,-360 592.99,-360 767.24,-360 767.24,-360 773.24,-360 779.24,-366 779.24,-372 779.24,-372 779.24,-384 779.24,-384 779.24,-390 773.24,-396 767.24,-396"/>
+<path fill="none" stroke="#1e293b" d="M771.24,-400C771.24,-400 588.99,-400 588.99,-400 582.99,-400 576.99,-394 576.99,-388 576.99,-388 576.99,-368 576.99,-368 576.99,-362 582.99,-356 588.99,-356 588.99,-356 771.24,-356 771.24,-356 777.24,-356 783.24,-362 783.24,-368 783.24,-368 783.24,-388 783.24,-388 783.24,-394 777.24,-400 771.24,-400"/>
+<text xml:space="preserve" text-anchor="middle" x="680.12" y="-381.3" font-family="Helvetica,sans-Serif" font-size="11.00">Prostate Cancer Treatment Selection</text>
+<text xml:space="preserve" text-anchor="middle" x="680.12" y="-368.1" font-family="Helvetica,sans-Serif" font-size="11.00">(sub-process)</text>
+</a>
+</g>
+</g>
+<!-- p:ent_A12&#45;&gt;t:A12 -->
+<g id="edge25" class="edge">
+<title>p:ent_A12-&gt;t:A12</title>
+<path fill="none" stroke="#475569" d="M680.12,-431.7C680.12,-424.74 680.12,-416.52 680.12,-408.66"/>
+<polygon fill="#475569" stroke="#475569" points="682.57,-408.87 680.12,-401.87 677.67,-408.87 682.57,-408.87"/>
+</g>
+<!-- p:ent_A13 -->
+<g id="p8" class="node">
+<title>p:ent_A13</title>
+<g id="a_p8"><a xlink:title="place ent_A13: 0 token(s)">
+<ellipse fill="none" stroke="#1e293b" cx="401.12" cy="-302" rx="18" ry="18"/>
+</a>
+</g>
+<text xml:space="preserve" text-anchor="middle" x="358.9" y="-323.9" font-family="Helvetica,sans-Serif" font-size="13.00">ent_A13</text>
+</g>
+<!-- t:A13 -->
+<g id="t12" class="node">
+<title>t:A13</title>
+<g id="a_t12"><a xlink:title="transition Scenario 2 Validation by Clinical Experts">
+<path fill="#ffffff" stroke="#1e293b" d="M496.5,-248C496.5,-248 305.73,-248 305.73,-248 299.73,-248 293.73,-242 293.73,-236 293.73,-236 293.73,-224 293.73,-224 293.73,-218 299.73,-212 305.73,-212 305.73,-212 496.5,-212 496.5,-212 502.5,-212 508.5,-218 508.5,-224 508.5,-224 508.5,-236 508.5,-236 508.5,-242 502.5,-248 496.5,-248"/>
+<text xml:space="preserve" text-anchor="middle" x="401.12" y="-226.7" font-family="Helvetica,sans-Serif" font-size="11.00">Scenario 2 Validation by Clinical Experts</text>
+</a>
+</g>
+</g>
+<!-- p:ent_A13&#45;&gt;t:A13 -->
+<g id="edge26" class="edge">
+<title>p:ent_A13-&gt;t:A13</title>
+<path fill="none" stroke="#475569" d="M401.12,-283.7C401.12,-275.47 401.12,-265.48 401.12,-256.42"/>
+<polygon fill="#475569" stroke="#475569" points="403.57,-256.62 401.12,-249.62 398.67,-256.62 403.57,-256.62"/>
+</g>
+<!-- p:ent_A14 -->
+<g id="p9" class="node">
+<title>p:ent_A14</title>
+<g id="a_p9"><a xlink:title="place ent_A14: 0 token(s)">
+<ellipse fill="none" stroke="#1e293b" cx="362.12" cy="-450" rx="18" ry="18"/>
+</a>
+</g>
+<text xml:space="preserve" text-anchor="middle" x="319.9" y="-471.9" font-family="Helvetica,sans-Serif" font-size="13.00">ent_A14</text>
+</g>
+<!-- t:A14 -->
+<g id="t13" class="node">
+<title>t:A14</title>
+<g id="a_t13"><a xlink:title="transition Capture Functional &amp; Non-Functional Properties (LLM-Assisted Discovery)">
+<path fill="#ffffff" stroke="#1e293b" d="M540.02,-396C540.02,-396 184.21,-396 184.21,-396 178.21,-396 172.21,-390 172.21,-384 172.21,-384 172.21,-372 172.21,-372 172.21,-366 178.21,-360 184.21,-360 184.21,-360 540.02,-360 540.02,-360 546.02,-360 552.02,-366 552.02,-372 552.02,-372 552.02,-384 552.02,-384 552.02,-390 546.02,-396 540.02,-396"/>
+<text xml:space="preserve" text-anchor="middle" x="362.12" y="-374.7" font-family="Helvetica,sans-Serif" font-size="11.00">Capture Functional &amp; Non-Functional Properties (LLM-Assisted Discovery)</text>
+</a>
+</g>
+</g>
+<!-- p:ent_A14&#45;&gt;t:A14 -->
+<g id="edge27" class="edge">
+<title>p:ent_A14-&gt;t:A14</title>
+<path fill="none" stroke="#475569" d="M362.12,-431.7C362.12,-423.47 362.12,-413.48 362.12,-404.42"/>
+<polygon fill="#475569" stroke="#475569" points="364.57,-404.62 362.12,-397.62 359.67,-404.62 364.57,-404.62"/>
+</g>
+<!-- p:ent_A15 -->
+<g id="p10" class="node">
+<title>p:ent_A15</title>
+<g id="a_p10"><a xlink:title="place ent_A15: 0 token(s)">
+<ellipse fill="none" stroke="#1e293b" cx="566.12" cy="-990.4" rx="18" ry="18"/>
+</a>
+</g>
+<text xml:space="preserve" text-anchor="middle" x="523.9" y="-1012.3" font-family="Helvetica,sans-Serif" font-size="13.00">ent_A15</text>
+</g>
+<!-- t:A15 -->
+<g id="t14" class="node">
+<title>t:A15</title>
+<g id="a_t14"><a xlink:title="transition Human-in-the-Loop Review &amp; Override">
+<path fill="#ffffff" stroke="#1e293b" d="M657.52,-940.4C657.52,-940.4 474.72,-940.4 474.72,-940.4 468.72,-940.4 462.72,-934.4 462.72,-928.4 462.72,-928.4 462.72,-916.4 462.72,-916.4 462.72,-910.4 468.72,-904.4 474.72,-904.4 474.72,-904.4 657.52,-904.4 657.52,-904.4 663.52,-904.4 669.52,-910.4 669.52,-916.4 669.52,-916.4 669.52,-928.4 669.52,-928.4 669.52,-934.4 663.52,-940.4 657.52,-940.4"/>
+<text xml:space="preserve" text-anchor="middle" x="566.12" y="-919.1" font-family="Helvetica,sans-Serif" font-size="11.00">Human-in-the-Loop Review &amp; Override</text>
+</a>
+</g>
+</g>
+<!-- p:ent_A15&#45;&gt;t:A15 -->
+<g id="edge28" class="edge">
+<title>p:ent_A15-&gt;t:A15</title>
+<path fill="none" stroke="#475569" d="M566.12,-972.06C566.12,-964.99 566.12,-956.68 566.12,-948.94"/>
+<polygon fill="#475569" stroke="#475569" points="568.57,-949.37 566.12,-942.37 563.67,-949.37 568.57,-949.37"/>
+</g>
+<!-- p:ent_A16 -->
+<g id="p11" class="node">
+<title>p:ent_A16</title>
+<g id="a_p11"><a xlink:title="place ent_A16: 0 token(s)">
+<ellipse fill="none" stroke="#1e293b" cx="401.12" cy="-162" rx="18" ry="18"/>
+</a>
+</g>
+<text xml:space="preserve" text-anchor="middle" x="358.9" y="-183.9" font-family="Helvetica,sans-Serif" font-size="13.00">ent_A16</text>
+</g>
+<!-- t:A16 -->
+<g id="t15" class="node">
+<title>t:A16</title>
+<g id="a_t15"><a xlink:title="transition Retrospective In-Silico Validation">
+<path fill="#ffffff" stroke="#1e293b" d="M478.16,-112C478.16,-112 324.08,-112 324.08,-112 318.08,-112 312.08,-106 312.08,-100 312.08,-100 312.08,-88 312.08,-88 312.08,-82 318.08,-76 324.08,-76 324.08,-76 478.16,-76 478.16,-76 484.16,-76 490.16,-82 490.16,-88 490.16,-88 490.16,-100 490.16,-100 490.16,-106 484.16,-112 478.16,-112"/>
+<text xml:space="preserve" text-anchor="middle" x="401.12" y="-90.7" font-family="Helvetica,sans-Serif" font-size="11.00">Retrospective In-Silico Validation</text>
+</a>
+</g>
+</g>
+<!-- p:ent_A16&#45;&gt;t:A16 -->
+<g id="edge29" class="edge">
+<title>p:ent_A16-&gt;t:A16</title>
+<path fill="none" stroke="#475569" d="M401.12,-143.66C401.12,-136.59 401.12,-128.28 401.12,-120.54"/>
+<polygon fill="#475569" stroke="#475569" points="403.57,-120.97 401.12,-113.97 398.67,-120.97 403.57,-120.97"/>
+</g>
+<!-- p:ent_D02 -->
+<g id="p12" class="node">
+<title>p:ent_D02</title>
+<g id="a_p12"><a xlink:title="place ent_D02: 0 token(s)">
+<ellipse fill="none" stroke="#1e293b" cx="679.12" cy="-718.4" rx="18" ry="18"/>
+</a>
+</g>
+<text xml:space="preserve" text-anchor="middle" x="636.54" y="-740.3" font-family="Helvetica,sans-Serif" font-size="13.00">ent_D02</text>
+</g>
+<!-- t:D02 -->
+<g id="t16" class="node">
+<title>t:D02</title>
+<g id="a_t16"><a xlink:title="silent transition D02">
+<polygon fill="#111827" stroke="#111827" points="683.44,-668.4 674.8,-668.4 674.8,-636 683.44,-636 683.44,-668.4"/>
+</a>
+</g>
+</g>
+<!-- p:ent_D02&#45;&gt;t:D02 -->
+<g id="edge30" class="edge">
+<title>p:ent_D02-&gt;t:D02</title>
+<path fill="none" stroke="#475569" d="M679.12,-700.2C679.12,-692.99 679.12,-684.51 679.12,-676.74"/>
+<polygon fill="#475569" stroke="#475569" points="681.57,-677.21 679.12,-670.21 676.67,-677.21 681.57,-677.21"/>
+</g>
+<!-- p:exi_D01 -->
+<g id="p13" class="node">
+<title>p:exi_D01</title>
+<g id="a_p13"><a xlink:title="place exi_D01: 0 token(s)">
+<ellipse fill="none" stroke="#1e293b" cx="566.12" cy="-854.4" rx="18" ry="18"/>
+</a>
+</g>
+<text xml:space="preserve" text-anchor="middle" x="524.27" y="-876.3" font-family="Helvetica,sans-Serif" font-size="13.00">exi_D01</text>
+</g>
+<!-- t:A09 -->
+<g id="t8" class="node">
+<title>t:A09</title>
+<g id="a_t8"><a xlink:title="transition Order Further Diagnostic Tests">
+<path fill="#ffffff" stroke="#1e293b" d="M638.25,-804.4C638.25,-804.4 493.98,-804.4 493.98,-804.4 487.98,-804.4 481.98,-798.4 481.98,-792.4 481.98,-792.4 481.98,-780.4 481.98,-780.4 481.98,-774.4 487.98,-768.4 493.98,-768.4 493.98,-768.4 638.25,-768.4 638.25,-768.4 644.25,-768.4 650.25,-774.4 650.25,-780.4 650.25,-780.4 650.25,-792.4 650.25,-792.4 650.25,-798.4 644.25,-804.4 638.25,-804.4"/>
+<text xml:space="preserve" text-anchor="middle" x="566.12" y="-783.1" font-family="Helvetica,sans-Serif" font-size="11.00">Order Further Diagnostic Tests</text>
+</a>
+</g>
+</g>
+<!-- p:exi_D01&#45;&gt;t:A09 -->
+<g id="edge31" class="edge">
+<title>p:exi_D01-&gt;t:A09</title>
+<path fill="none" stroke="#475569" d="M566.12,-836.06C566.12,-828.99 566.12,-820.68 566.12,-812.94"/>
+<polygon fill="#475569" stroke="#475569" points="568.57,-813.37 566.12,-806.37 563.67,-813.37 568.57,-813.37"/>
+</g>
+<!-- t:sfl_R21 -->
+<g id="t18" class="node">
+<title>t:sfl_R21</title>
+<g id="a_t18"><a xlink:title="silent transition sfl_R21">
+<polygon fill="#111827" stroke="#111827" points="683.44,-802.6 674.8,-802.6 674.8,-770.2 683.44,-770.2 683.44,-802.6"/>
+</a>
+</g>
+</g>
+<!-- p:exi_D01&#45;&gt;t:sfl_R21 -->
+<g id="edge32" class="edge">
+<title>p:exi_D01-&gt;t:sfl_R21</title>
+<path fill="none" stroke="#475569" d="M582.9,-847.03C603.08,-838.91 637.42,-823.6 663.12,-804.4 665.13,-802.9 667.1,-801.13 668.94,-799.31"/>
+<polygon fill="#475569" stroke="#475569" points="670.55,-801.17 673.48,-794.36 666.94,-797.86 670.55,-801.17"/>
+</g>
+<!-- p:exi_D02 -->
+<g id="p14" class="node">
+<title>p:exi_D02</title>
+<g id="a_p14"><a xlink:title="place exi_D02: 0 token(s)">
+<ellipse fill="none" stroke="#1e293b" cx="680.12" cy="-586" rx="18" ry="18"/>
+</a>
+</g>
+<text xml:space="preserve" text-anchor="middle" x="638.27" y="-607.9" font-family="Helvetica,sans-Serif" font-size="13.00">exi_D02</text>
+</g>
+<!-- t:A10 -->
+<g id="t9" class="node">
+<title>t:A10</title>
+<g id="a_t9"><a xlink:title="transition BPH Treatment Pathway (stands for a sub-process)">
+<path fill="#ffffff" stroke="#1e293b" d="M838.28,-320C838.28,-320 723.95,-320 723.95,-320 717.95,-320 711.95,-314 711.95,-308 711.95,-308 711.95,-296 711.95,-296 711.95,-290 717.95,-284 723.95,-284 723.95,-284 838.28,-284 838.28,-284 844.28,-284 850.28,-290 850.28,-296 850.28,-296 850.28,-308 850.28,-308 850.28,-314 844.28,-320 838.28,-320"/>
+<path fill="none" stroke="#1e293b" d="M842.28,-324C842.28,-324 719.95,-324 719.95,-324 713.95,-324 707.95,-318 707.95,-312 707.95,-312 707.95,-292 707.95,-292 707.95,-286 713.95,-280 719.95,-280 719.95,-280 842.28,-280 842.28,-280 848.28,-280 854.28,-286 854.28,-292 854.28,-292 854.28,-312 854.28,-312 854.28,-318 848.28,-324 842.28,-324"/>
+<text xml:space="preserve" text-anchor="middle" x="781.12" y="-305.3" font-family="Helvetica,sans-Serif" font-size="11.00">BPH Treatment Pathway</text>
+<text xml:space="preserve" text-anchor="middle" x="781.12" y="-292.1" font-family="Helvetica,sans-Serif" font-size="11.00">(sub-process)</text>
+</a>
+</g>
+</g>
+<!-- p:exi_D02&#45;&gt;t:A10 -->
+<g id="edge33" class="edge">
+<title>p:exi_D02-&gt;t:A10</title>
+<path fill="none" stroke="#475569" d="M697.95,-581.92C721.48,-576.84 762.23,-564.29 782.12,-536 825.24,-474.66 805.39,-379.98 791.15,-332.41"/>
+<polygon fill="#475569" stroke="#475569" points="793.52,-331.78 789.11,-325.82 788.84,-333.23 793.52,-331.78"/>
+</g>
+<!-- t:A11 -->
+<g id="t10" class="node">
+<title>t:A11</title>
+<g id="a_t10"><a xlink:title="transition Prostate Cancer Extension Study">
+<path fill="#ffffff" stroke="#1e293b" d="M757.77,-536C757.77,-536 602.46,-536 602.46,-536 596.46,-536 590.46,-530 590.46,-524 590.46,-524 590.46,-512 590.46,-512 590.46,-506 596.46,-500 602.46,-500 602.46,-500 757.77,-500 757.77,-500 763.77,-500 769.77,-506 769.77,-512 769.77,-512 769.77,-524 769.77,-524 769.77,-530 763.77,-536 757.77,-536"/>
+<text xml:space="preserve" text-anchor="middle" x="680.12" y="-514.7" font-family="Helvetica,sans-Serif" font-size="11.00">Prostate Cancer Extension Study</text>
+</a>
+</g>
+</g>
+<!-- p:exi_D02&#45;&gt;t:A11 -->
+<g id="edge34" class="edge">
+<title>p:exi_D02-&gt;t:A11</title>
+<path fill="none" stroke="#475569" d="M680.12,-567.66C680.12,-560.59 680.12,-552.28 680.12,-544.54"/>
+<polygon fill="#475569" stroke="#475569" points="682.57,-544.97 680.12,-537.97 677.67,-544.97 682.57,-544.97"/>
+</g>
+<!-- p:exi_GW01 -->
+<g id="p15" class="node">
+<title>p:exi_GW01</title>
+<g id="a_p15"><a xlink:title="place exi_GW01: 0 token(s)">
+<ellipse fill="none" stroke="#1e293b" cx="229.12" cy="-1546.8" rx="18" ry="18"/>
+</a>
+</g>
+<text xml:space="preserve" text-anchor="middle" x="180.77" y="-1568.7" font-family="Helvetica,sans-Serif" font-size="13.00">exi_GW01</text>
+</g>
+<!-- t:A05 -->
+<g id="t4" class="node">
+<title>t:A05</title>
+<g id="a_t4"><a xlink:title="transition Scenario 3 – Incomplete-Information Self-Reflection (stands for a sub-process)">
+<path fill="#ffffff" stroke="#1e293b" d="M264.24,-1492.8C264.24,-1492.8 16,-1492.8 16,-1492.8 10,-1492.8 4,-1486.8 4,-1480.8 4,-1480.8 4,-1468.8 4,-1468.8 4,-1462.8 10,-1456.8 16,-1456.8 16,-1456.8 264.24,-1456.8 264.24,-1456.8 270.24,-1456.8 276.24,-1462.8 276.24,-1468.8 276.24,-1468.8 276.24,-1480.8 276.24,-1480.8 276.24,-1486.8 270.24,-1492.8 264.24,-1492.8"/>
+<path fill="none" stroke="#1e293b" d="M268.24,-1496.8C268.24,-1496.8 12,-1496.8 12,-1496.8 6,-1496.8 0,-1490.8 0,-1484.8 0,-1484.8 0,-1464.8 0,-1464.8 0,-1458.8 6,-1452.8 12,-1452.8 12,-1452.8 268.24,-1452.8 268.24,-1452.8 274.24,-1452.8 280.24,-1458.8 280.24,-1464.8 280.24,-1464.8 280.24,-1484.8 280.24,-1484.8 280.24,-1490.8 274.24,-1496.8 268.24,-1496.8"/>
+<text xml:space="preserve" text-anchor="middle" x="140.12" y="-1478.1" font-family="Helvetica,sans-Serif" font-size="11.00">Scenario 3 – Incomplete-Information Self-Reflection</text>
+<text xml:space="preserve" text-anchor="middle" x="140.12" y="-1464.9" font-family="Helvetica,sans-Serif" font-size="11.00">(sub-process)</text>
+</a>
+</g>
+</g>
+<!-- p:exi_GW01&#45;&gt;t:A05 -->
+<g id="edge35" class="edge">
+<title>p:exi_GW01-&gt;t:A05</title>
+<path fill="none" stroke="#475569" d="M215.21,-1534.86C204.1,-1526.13 188.07,-1513.51 173.66,-1502.18"/>
+<polygon fill="#475569" stroke="#475569" points="175.39,-1500.42 168.37,-1498.02 172.36,-1504.28 175.39,-1500.42"/>
+</g>
+<!-- t:tau1 -->
+<g id="t19" class="node">
+<title>t:tau1</title>
+<g id="a_t19"><a xlink:title="silent transition tau1">
+<polygon fill="#111827" stroke="#111827" points="322.44,-1352.8 313.8,-1352.8 313.8,-1320.4 322.44,-1320.4 322.44,-1352.8"/>
+</a>
+</g>
+</g>
+<!-- p:exi_GW01&#45;&gt;t:tau1 -->
+<g id="edge36" class="edge">
+<title>p:exi_GW01-&gt;t:tau1</title>
+<path fill="none" stroke="#475569" d="M245.1,-1538.11C260.09,-1530.01 281.82,-1515.8 293.12,-1496.8 318.48,-1454.16 320.7,-1394.21 319.67,-1361.38"/>
+<polygon fill="#475569" stroke="#475569" points="322.12,-1361.28 319.37,-1354.39 317.22,-1361.49 322.12,-1361.28"/>
+</g>
+<!-- p:exi_GW02 -->
+<g id="p16" class="node">
+<title>p:exi_GW02</title>
+<g id="a_p16"><a xlink:title="place exi_GW02: 0 token(s)">
+<ellipse fill="none" stroke="#1e293b" cx="140.12" cy="-1402.8" rx="18" ry="18"/>
+</a>
+</g>
+<text xml:space="preserve" text-anchor="middle" x="91.77" y="-1424.7" font-family="Helvetica,sans-Serif" font-size="13.00">exi_GW02</text>
+</g>
+<!-- t:sfl_R13 -->
+<g id="t17" class="node">
+<title>t:sfl_R13</title>
+<g id="a_t17"><a xlink:title="silent transition sfl_R13">
+<polygon fill="#111827" stroke="#111827" points="140.44,-1074.6 131.8,-1074.6 131.8,-1042.2 140.44,-1042.2 140.44,-1074.6"/>
+</a>
+</g>
+</g>
+<!-- p:exi_GW02&#45;&gt;t:sfl_R13 -->
+<g id="edge37" class="edge">
+<title>p:exi_GW02-&gt;t:sfl_R13</title>
+<path fill="none" stroke="#475569" d="M139.9,-1384.5C139.61,-1359.53 139.12,-1311.92 139.12,-1271.4 139.12,-1271.4 139.12,-1271.4 139.12,-1197.4 139.12,-1157.18 137.83,-1110.38 136.94,-1082.92"/>
+<polygon fill="#475569" stroke="#475569" points="139.4,-1083.14 136.72,-1076.23 134.5,-1083.3 139.4,-1083.14"/>
+</g>
+<!-- p:exi_GW02&#45;&gt;t:tau1 -->
+<g id="edge38" class="edge">
+<title>p:exi_GW02-&gt;t:tau1</title>
+<path fill="none" stroke="#475569" d="M156.86,-1395.76C192.31,-1382.98 274.23,-1353.43 305.59,-1342.12"/>
+<polygon fill="#475569" stroke="#475569" points="306.13,-1344.53 311.89,-1339.85 304.47,-1339.92 306.13,-1344.53"/>
+</g>
+<!-- p:sink -->
+<g id="p17" class="node">
+<title>p:sink</title>
+<g id="a_p17"><a xlink:title="place sink: 0 token(s)">
+<ellipse fill="none" stroke="#1e293b" cx="401.12" cy="-22" rx="18" ry="18"/>
+<ellipse fill="none" stroke="#1e293b" cx="401.12" cy="-22" rx="22" ry="22"/>
+</a>
+</g>
+<text xml:space="preserve" text-anchor="middle" x="367.56" y="-47.9" font-family="Helvetica,sans-Serif" font-size="13.00">sink</text>
+</g>
+<!-- p:source -->
+<g id="p18" class="node">
+<title>p:source</title>
+<g id="a_p18"><a xlink:title="place source: 1 token(s)">
+<ellipse fill="none" stroke="#1e293b" cx="229.12" cy="-2090.8" rx="18" ry="18"/>
+<text xml:space="preserve" text-anchor="middle" x="229.12" y="-2086.9" font-family="Helvetica,sans-Serif" font-size="13.00">●</text>
+</a>
+</g>
+<text xml:space="preserve" text-anchor="middle" x="191.61" y="-2112.7" font-family="Helvetica,sans-Serif" font-size="13.00">source</text>
+</g>
+<!-- t:A01 -->
+<g id="t0" class="node">
+<title>t:A01</title>
+<g id="a_t0"><a xlink:title="transition GP Initial Assessment (Pre-Referral) (enabled, click to fire)">
+<path fill="#dcfce7" stroke="#15803d" stroke-width="2" d="M314.7,-2040.8C314.7,-2040.8 143.54,-2040.8 143.54,-2040.8 137.54,-2040.8 131.54,-2034.8 131.54,-2028.8 131.54,-2028.8 131.54,-2016.8 131.54,-2016.8 131.54,-2010.8 137.54,-2004.8 143.54,-2004.8 143.54,-2004.8 314.7,-2004.8 314.7,-2004.8 320.7,-2004.8 326.7,-2010.8 326.7,-2016.8 326.7,-2016.8 326.7,-2028.8 326.7,-2028.8 326.7,-2034.8 320.7,-2040.8 314.7,-2040.8"/>
+<text xml:space="preserve" text-anchor="middle" x="229.12" y="-2019.5" font-family="Helvetica,sans-Serif" font-size="11.00">GP Initial Assessment (Pre-Referral)</text>
+</a>
+</g>
+</g>
+<!-- p:source&#45;&gt;t:A01 -->
+<g id="edge41" class="edge">
+<title>p:source-&gt;t:A01</title>
+<path fill="none" stroke="#475569" d="M229.12,-2072.46C229.12,-2065.65 229.12,-2057.69 229.12,-2050.19"/>
+<polygon fill="#475569" stroke="#475569" points="231.57,-2050.23 229.12,-2043.23 226.67,-2050.23 231.57,-2050.23"/>
+</g>
+<!-- t:A01&#45;&gt;p:ent_A02 -->
+<g id="edge1" class="edge">
+<title>t:A01-&gt;p:ent_A02</title>
+<path fill="none" stroke="#475569" d="M229.12,-2004.11C229.12,-1997.2 229.12,-1989.13 229.12,-1981.59"/>
+<polygon fill="#475569" stroke="#475569" points="231.57,-1981.59 229.12,-1974.59 226.67,-1981.59 231.57,-1981.59"/>
+</g>
+<!-- t:A02&#45;&gt;p:ent_A03 -->
+<g id="edge2" class="edge">
+<title>t:A02-&gt;p:ent_A03</title>
+<path fill="none" stroke="#475569" d="M229.12,-1868.46C229.12,-1861.39 229.12,-1853.08 229.12,-1845.34"/>
+<polygon fill="#475569" stroke="#475569" points="231.57,-1845.77 229.12,-1838.77 226.67,-1845.77 231.57,-1845.77"/>
+</g>
+<!-- t:A03&#45;&gt;p:ent_A04 -->
+<g id="edge3" class="edge">
+<title>t:A03-&gt;p:ent_A04</title>
+<path fill="none" stroke="#475569" d="M229.12,-1732.46C229.12,-1725.39 229.12,-1717.08 229.12,-1709.34"/>
+<polygon fill="#475569" stroke="#475569" points="231.57,-1709.77 229.12,-1702.77 226.67,-1709.77 231.57,-1709.77"/>
+</g>
+<!-- t:A04&#45;&gt;p:exi_GW01 -->
+<g id="edge4" class="edge">
+<title>t:A04-&gt;p:exi_GW01</title>
+<path fill="none" stroke="#475569" d="M229.12,-1596.46C229.12,-1589.39 229.12,-1581.08 229.12,-1573.34"/>
+<polygon fill="#475569" stroke="#475569" points="231.57,-1573.77 229.12,-1566.77 226.67,-1573.77 231.57,-1573.77"/>
+</g>
+<!-- t:A05&#45;&gt;p:exi_GW02 -->
+<g id="edge5" class="edge">
+<title>t:A05-&gt;p:exi_GW02</title>
+<path fill="none" stroke="#475569" d="M140.12,-1452.42C140.12,-1445.25 140.12,-1437.18 140.12,-1429.71"/>
+<polygon fill="#475569" stroke="#475569" points="142.57,-1429.81 140.12,-1422.81 137.67,-1429.81 142.57,-1429.81"/>
+</g>
+<!-- t:A06&#45;&gt;p:R16 -->
+<g id="edge6" class="edge">
+<title>t:A06-&gt;p:R16</title>
+<path fill="none" stroke="#475569" d="M346.53,-1176.02C360.59,-1165.43 377.27,-1152.88 390.15,-1143.18"/>
+<polygon fill="#475569" stroke="#475569" points="391.55,-1145.19 395.67,-1139.03 388.6,-1141.28 391.55,-1145.19"/>
+</g>
+<!-- t:A07&#45;&gt;p:R17 -->
+<g id="edge7" class="edge">
+<title>t:A07-&gt;p:R17</title>
+<path fill="none" stroke="#475569" d="M566.12,-1176.02C566.12,-1168.85 566.12,-1160.78 566.12,-1153.31"/>
+<polygon fill="#475569" stroke="#475569" points="568.57,-1153.41 566.12,-1146.41 563.67,-1153.41 568.57,-1153.41"/>
+</g>
+<!-- t:A08&#45;&gt;p:ent_A15 -->
+<g id="edge8" class="edge">
+<title>t:A08-&gt;p:ent_A15</title>
+<path fill="none" stroke="#475569" d="M566.12,-1040.06C566.12,-1032.99 566.12,-1024.68 566.12,-1016.94"/>
+<polygon fill="#475569" stroke="#475569" points="568.57,-1017.37 566.12,-1010.37 563.67,-1017.37 568.57,-1017.37"/>
+</g>
+<!-- t:A09&#45;&gt;p:ent_D02 -->
+<g id="edge9" class="edge">
+<title>t:A09-&gt;p:ent_D02</title>
+<path fill="none" stroke="#475569" d="M595.81,-768.06C614.92,-756.9 639.35,-742.62 656.81,-732.43"/>
+<polygon fill="#475569" stroke="#475569" points="657.71,-734.74 662.52,-729.09 655.24,-730.51 657.71,-734.74"/>
+</g>
+<!-- t:A10&#45;&gt;p:sink -->
+<g id="edge10" class="edge">
+<title>t:A10-&gt;p:sink</title>
+<path fill="none" stroke="#475569" d="M758.19,-279.74C712.13,-237.67 604.15,-142.16 503.12,-76 478.99,-60.2 449.59,-45.34 428.57,-35.41"/>
+<polygon fill="#475569" stroke="#475569" points="429.7,-33.23 422.32,-32.49 427.62,-37.67 429.7,-33.23"/>
+</g>
+<!-- t:A11&#45;&gt;p:ent_A12 -->
+<g id="edge11" class="edge">
+<title>t:A11-&gt;p:ent_A12</title>
+<path fill="none" stroke="#475569" d="M680.12,-499.66C680.12,-492.59 680.12,-484.28 680.12,-476.54"/>
+<polygon fill="#475569" stroke="#475569" points="682.57,-476.97 680.12,-469.97 677.67,-476.97 682.57,-476.97"/>
+</g>
+<!-- t:A12&#45;&gt;p:ent_A13 -->
+<g id="edge12" class="edge">
+<title>t:A12-&gt;p:ent_A13</title>
+<path fill="none" stroke="#475569" d="M599.42,-355.6C540.92,-340.08 465.53,-320.08 426.72,-309.79"/>
+<polygon fill="#475569" stroke="#475569" points="427.42,-307.44 420.03,-308.02 426.17,-312.18 427.42,-307.44"/>
+</g>
+<!-- t:A13&#45;&gt;p:ent_A16 -->
+<g id="edge13" class="edge">
+<title>t:A13-&gt;p:ent_A16</title>
+<path fill="none" stroke="#475569" d="M401.12,-211.66C401.12,-204.59 401.12,-196.28 401.12,-188.54"/>
+<polygon fill="#475569" stroke="#475569" points="403.57,-188.97 401.12,-181.97 398.67,-188.97 403.57,-188.97"/>
+</g>
+<!-- t:A14&#45;&gt;p:ent_A13 -->
+<g id="edge14" class="edge">
+<title>t:A14-&gt;p:ent_A13</title>
+<path fill="none" stroke="#475569" d="M371.16,-359.84C376.5,-349.71 383.32,-336.76 389.11,-325.78"/>
+<polygon fill="#475569" stroke="#475569" points="391.12,-327.23 392.21,-319.9 386.78,-324.95 391.12,-327.23"/>
+</g>
+<!-- t:A15&#45;&gt;p:exi_D01 -->
+<g id="edge15" class="edge">
+<title>t:A15-&gt;p:exi_D01</title>
+<path fill="none" stroke="#475569" d="M566.12,-904.06C566.12,-896.99 566.12,-888.68 566.12,-880.94"/>
+<polygon fill="#475569" stroke="#475569" points="568.57,-881.37 566.12,-874.37 563.67,-881.37 568.57,-881.37"/>
+</g>
+<!-- t:A16&#45;&gt;p:sink -->
+<g id="edge16" class="edge">
+<title>t:A16-&gt;p:sink</title>
+<path fill="none" stroke="#475569" d="M401.12,-75.7C401.12,-68.74 401.12,-60.52 401.12,-52.66"/>
+<polygon fill="#475569" stroke="#475569" points="403.57,-52.87 401.12,-45.87 398.67,-52.87 403.57,-52.87"/>
+</g>
+<!-- t:D02&#45;&gt;p:exi_D02 -->
+<g id="edge17" class="edge">
+<title>t:D02-&gt;p:exi_D02</title>
+<path fill="none" stroke="#475569" d="M679.36,-635.66C679.47,-628.76 679.6,-620.45 679.72,-612.66"/>
+<polygon fill="#475569" stroke="#475569" points="682.17,-612.76 679.83,-605.72 677.27,-612.68 682.17,-612.76"/>
+</g>
+<!-- t:sfl_R13&#45;&gt;p:sink -->
+<g id="edge39" class="edge">
+<title>t:sfl_R13-&gt;p:sink</title>
+<path fill="none" stroke="#475569" d="M135.73,-1041.72C135.15,-1016.71 134.12,-966.21 134.12,-923.4 134.12,-923.4 134.12,-923.4 134.12,-161 134.12,-55.67 300.14,-30.64 370.35,-24.77"/>
+<polygon fill="#475569" stroke="#475569" points="370.51,-27.22 377.3,-24.24 370.14,-22.33 370.51,-27.22"/>
+</g>
+<!-- t:sfl_R21&#45;&gt;p:ent_D02 -->
+<g id="edge40" class="edge">
+<title>t:sfl_R21-&gt;p:ent_D02</title>
+<path fill="none" stroke="#475569" d="M679.12,-769.76C679.12,-762.4 679.12,-753.44 679.12,-745.12"/>
+<polygon fill="#475569" stroke="#475569" points="681.57,-745.3 679.12,-738.3 676.67,-745.3 681.57,-745.3"/>
+</g>
+<!-- t:tau1&#45;&gt;p:ent_A06 -->
+<g id="edge42" class="edge">
+<title>t:tau1-&gt;p:ent_A06</title>
+<path fill="none" stroke="#475569" d="M318.12,-1320.06C318.12,-1313.16 318.12,-1304.85 318.12,-1297.06"/>
+<polygon fill="#475569" stroke="#475569" points="320.57,-1297.12 318.12,-1290.12 315.67,-1297.12 320.57,-1297.12"/>
+</g>
+<!-- t:tau1&#45;&gt;p:ent_A07 -->
+<g id="edge43" class="edge">
+<title>t:tau1-&gt;p:ent_A07</title>
+<path fill="none" stroke="#475569" d="M322.9,-1333.61C341.62,-1325.8 410.78,-1296.97 448.01,-1281.45"/>
+<polygon fill="#475569" stroke="#475569" points="448.53,-1283.89 454.05,-1278.93 446.64,-1279.37 448.53,-1283.89"/>
+</g>
+</g>
+</svg>

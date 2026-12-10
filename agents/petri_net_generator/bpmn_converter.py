@@ -6,7 +6,8 @@ net with missing paths. So before converting, this module:
 
 1. parses the XML itself with a hardened lxml parser (no DTDs, no entity expansion, no network)
    and hands PM4Py the parsed tree — PM4Py's own file/string readers use a default parser;
-2. scans every BPMN element against an allow-list and reports unsupported constructs as errors
+2. replaces each sub-process by a plain task, with a warning (see :func:`collapse_subprocesses`);
+3. scans every BPMN element against an allow-list and reports unsupported constructs as errors
    instead of approximating them.
 
 PM4Py names some silent transitions with random UUIDs; :func:`_stabilize_names` renames them to
@@ -27,6 +28,10 @@ BPMN_MODEL_NS = "http://www.omg.org/spec/BPMN/20100524/MODEL"
 
 TASKS = {"task", "userTask", "serviceTask", "manualTask", "scriptTask", "businessRuleTask",
          "sendTask", "receiveTask"}
+# An activity with steps of its own, or that stands for another process; becomes a single task.
+SUBPROCESSES = {"subProcess", "transaction", "adHocSubProcess", "callActivity"}
+# Marks (in ``Transition.properties``) a transition that stands for a sub-process.
+COLLAPSED = "collapsed_subprocess"
 GATEWAYS = {"exclusiveGateway", "parallelGateway"}
 # Converted by PM4Py, but its OR-join handling is a heuristic we have not verified.
 APPROXIMATED = {"inclusiveGateway"}
@@ -88,6 +93,45 @@ def parse_bpmn_secure(bpmn_xml: str, *, max_bytes: int) -> etree._Element:
             severity=Severity.error, code="not_bpmn",
             message="Root element must be bpmn:definitions in the BPMN 2.0 MODEL namespace.")])
     return root
+
+
+def collapse_subprocesses(root: etree._Element) -> list[Finding]:
+    """Turn every sub-process, in place, into a plain task without its inner steps.
+
+    An event sub-process is left alone: nothing flows into it, so no task can stand for it."""
+    collapsed: list[etree._Element] = []
+    dropped: set[str] = set()
+    outermost = [el for el in root.iter(*(f"{{{BPMN_MODEL_NS}}}{name}" for name in SUBPROCESSES))
+                 if not any(_local(a.tag) in SUBPROCESSES for a in el.iterancestors())]
+    for el in outermost:
+        if el.get("triggeredByEvent") in ("true", "1"):
+            continue
+        el.tag = f"{{{BPMN_MODEL_NS}}}task"
+        for attribute in set(el.attrib) - {"id", "name"}:
+            del el.attrib[attribute]
+        if not (el.get("name") or "").strip():
+            el.set("name", el.get("id", "Sub-process"))
+        for child in list(el):
+            if _local(child.tag) not in {"incoming", "outgoing"}:
+                dropped.update(d.get("id") for d in child.iter() if d.get("id"))
+                el.remove(child)
+        collapsed.append(el)
+    if not collapsed:
+        return []
+    # What else refers to the inner steps: their drawing and their lanes.
+    for el in list(root.iter()):
+        if not isinstance(el.tag, str) or el.getparent() is None:
+            continue
+        if el.get("bpmnElement", "").split(":")[-1] in dropped or (
+                _local(el.tag) == "flowNodeRef" and (el.text or "").strip() in dropped):
+            el.getparent().remove(el)
+    names = ", ".join(f"“{' '.join(el.get('name').split())}”" for el in collapsed)
+    return [Finding(
+        severity=Severity.warning, code="subprocess_as_task",
+        message="The Petri net is not an accurate model of the process: each sub-process is shown as a "
+                f"single task ({names}). Steps inside it, if any, and repetitions are left out, and "
+                "validation does not cover them.",
+        element_ids=sorted(el.get("id", "?") for el in collapsed))]
 
 
 def scan_bpmn(root: etree._Element) -> list[Finding]:
@@ -155,7 +199,8 @@ def bpmn_to_petri_net(
 ) -> tuple[PetriNet, Marking, Marking, list[Finding], str]:
     """Return ``(net, im, fm, findings, process_name)``; raise :class:`BpmnConversionError` on errors."""
     root = parse_bpmn_secure(bpmn_xml, max_bytes=max_bytes)
-    findings = scan_bpmn(root)
+    collapsed = collapse_subprocesses(root)
+    findings = collapsed + scan_bpmn(root)
     errors = [f for f in findings if f.severity == Severity.error]
     if errors:
         raise BpmnConversionError(errors)
@@ -166,5 +211,9 @@ def bpmn_to_petri_net(
     graph = import_xml_tree_from_root(root)
     net, im, fm = to_petri_net.apply(graph)
     net.name = process_name
+    ids = {i for f in collapsed for i in f.element_ids}
+    for t in net.transitions:
+        if t.name in ids:
+            t.properties[COLLAPSED] = True
     _stabilize_names(net)
     return net, im, fm, findings, process_name
