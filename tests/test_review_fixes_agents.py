@@ -193,7 +193,7 @@ def test_threshold_upper_bound_of_zero_is_kept():
                               thresholds=[threshold], temporal_constraints=[], evidence_refs=[])
     process = SimpleNamespace(actors=[], elements=[element], relations=[])
     model = SimpleNamespace(graph=SimpleNamespace(decisions=[], nodes=[], flows=[]))
-    out = build_resources(SimpleNamespace(items=[]), process, [], model)
+    out = build_resources(SimpleNamespace(items=[]), process, model)
     assert out["elements"][0]["thresholds"] == ["delta between -5..0"]
 
 

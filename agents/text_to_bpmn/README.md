@@ -6,7 +6,7 @@ It treats the text as **evidence**: an LLM extracts source-anchored statements a
 into a typed intermediate representation (IR). Code, not the LLM, then compiles the IR to XML. Every
 task and decision in the model can be traced back to the line or page it came from.
 
-- **Intent:** `engineer_process` (payload: `text`, optional `process_name`).
+- **Intent:** `engineer_process` (payload: `text`, optional `process_name`, `map_terms`).
 - **Intent:** `compare_bpmn` (payload: `run_ids` of two stored runs, or `bpmn_a` and `bpmn_b` as XML;
   optional `explain`): compares two models, see [Comparing models](#comparing-models).
 - **Intent:** `discuss_process` (payload: `run_id`, `message`, optional `version`): answers a question
@@ -26,12 +26,10 @@ task and decision in the model can be traced back to the line or page it came fr
    LLM's answer, such as an unknown status or a connection to a missing element, are repaired or
    left out, with a warning above the diagram (`model_warnings` in the output). Elements that are
    not backed by extracted evidence are marked `AMBIGUOUS`. A change of a model is refused if steps or connections would be lost.
-3. **Terminology grounding** (`terminology/`, `config/terminology.json`): maps clinical terms to
-   controlled vocabularies (SNOMED / LOINC) without changing the source wording.
-4. **Deterministic compilation** (`bpmn/`, `dmn/`): renders the IR into BPMN 2.0 (with automatic
+3. **Deterministic compilation** (`bpmn/`, `dmn/`): renders the IR into BPMN 2.0 (with automatic
    layout) and DMN 1.3, with FEEL rules generated from the textual conditions. There is no direct
    LLM-to-XML path.
-5. **Validation** (`validation/`, `schemas/`): validates against the bundled OMG BPMN 2.0 / DMN 1.3
+4. **Validation** (`validation/`, `schemas/`): validates against the bundled OMG BPMN 2.0 / DMN 1.3
    XSDs and checks graph connectivity.
 
 Other parts of the package:
@@ -48,9 +46,10 @@ Other parts of the package:
 | File | Role |
 | --- | --- |
 | `agent.py` | `TextToBpmnHandler`: runs the pipeline behind the agent contract. It is configured with an LLM `provider` or a `provider_factory` (default: `select_provider` from `shaping.py`). |
-| `shaping.py` | Provider selection and the response `resources` (evidence, IR, terminology, model) shown in the UIs. |
+| `shaping.py` | Provider selection and the response `resources` (evidence, IR, term mappings, model) shown in the UIs. |
 | `service.py` | Standalone contract service, port 8120 (`TEXT_TO_BPMN_PORT`): `/agent/manifest`, `/agent/invoke_sync`, `/agent/invoke`, `/agent/jobs/{id}`, `/health`. |
 | `compare.py` | Compares two BPMN models (`compare_bpmn`, no LLM) and has the LLM explain the result (`explain_comparison`). |
+| `terms.py` | Calls the ontology mapping agent, see [Mapping terms](#mapping-terms-to-an-ontology). |
 | `chat.py` | The chat about a stored model: one LLM call answers, or turns the request into a change. |
 | `versions.py` | The versions of a run's model (undo, redo, clone) and its conversation. |
 | `runs.py` | Reads stored runs back: `list_runs()` and `load_run(run_id)`, which returns the same payload as a fresh generation. |
@@ -61,10 +60,21 @@ The result `output` contains `run_id`, `provider`, `bpmn_xml`, `dmn_xml`, `resou
 `validation` (`bpmn_valid`, `bpmn_errors`, `dmn_valid`, `connectivity_ok`,
 `connectivity_errors`).
 
+## Mapping terms to an ontology
+
+With `map_terms: true` (in the demo: a tick box), the terms in the source text are also mapped to a standard
+ontology, by the [`ontology_mapper`](../ontology_mapper/README.md) agent. **That agent is a stub, so this
+does not work yet:** the model is made as usual, and `term_mapping_error` in the output says why the terms
+were not mapped. The option is off by default and is not available in the coordinator's chat.
+
+Mappings are notes: they never change the model. They are in `resources.term_mappings`, and stay with
+the run, also when its model changes. Mappings that older runs made with the former built-in list
+of terms (`terminology.json`) are ignored.
+
 ## Storage
 
 Each run is saved under `storage/runs/<run_id>/` (override with `RUNS_DIR`): `chunks`, `evidence`,
-`ir`, `terminology`, `bpmn` and `dmn`. Re-saving an artifact creates a new version
+`ir`, `bpmn` and `dmn`, and `term_mappings` if terms were mapped. Re-saving an artifact creates a new version
 (`<name>.v<n>.json`), and `<name>.json` always points at the latest one. After a model is
 generated, the coordinator copies the BPMN XML to the shared hand-off area
 (`storage/projects/<project_id>/model.bpmn`) for downstream agents such as the Petri net
@@ -96,7 +106,7 @@ lets you edit it and generate a new run). `/?run=<run_id>` opens a run directly,
 refreshes after each generation.
 
 No LLM is involved. `runs.py` reads the stored `bpmn.json` / `dmn.json` for the diagram, rebuilds
-the resources from the stored evidence, IR and terminology, rebuilds the process graph from the IR
+the resources from the stored evidence, IR and term mappings, rebuilds the process graph from the IR
 (deterministic code), and re-runs the validation. A reloaded run is identical to the agent's
 original response. If a run written by an older pipeline version doesn't match today's models, the
 diagram is still shown, and a warning says which parts could not be read.

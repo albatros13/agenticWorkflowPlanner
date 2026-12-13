@@ -6,7 +6,7 @@ exactly like a new one:
 
 * the diagram is the stored ``bpmn.json`` / ``dmn.json`` (the record of what was generated);
 * ``resources`` are rebuilt with :func:`~.shaping.build_resources` from the stored evidence, IR
-  and terminology. The compiled graph (decision tables, node/flow counts) is not stored, so it is
+  and term mappings. The compiled graph (decision tables, node/flow counts) is not stored, so it is
   rebuilt from the IR, which is deterministic code (no LLM);
 * ``validation`` re-runs the schema and connectivity checks on the stored XML.
 
@@ -25,8 +25,8 @@ from .compare import read_bpmn
 from .pipeline.bpmn.model import build_graph
 from .pipeline.evidence.models import EvidenceSet
 from .pipeline.ir.models import Process
-from .pipeline.terminology.models import TerminologyAnnotation
 from .shaping import build_resources, build_validation
+from .terms import ARTIFACT as TERM_MAPPINGS
 
 
 
@@ -80,7 +80,7 @@ def bpmn_resources(bpmn_xml: str) -> dict:
     """The resources of a model that there is only BPMN of, in the shape of ``build_resources``."""
     model = read_bpmn(bpmn_xml)
     return {
-        "actors": model.actors, "evidence": [], "terminology": [], "decisions": [],
+        "actors": model.actors, "evidence": [], "term_mappings": [], "decisions": [],
         "elements": [{"id": n.id, "type": _TYPES[n.group], "name": n.name, "actor": n.actor, "status": "",
                       "gateway_kind": n.kind.removesuffix("Gateway") if n.group == "gateway" else None,
                       "thresholds": [], "temporal": [], "evidence_refs": []} for n in model.nodes.values()],
@@ -153,7 +153,7 @@ def load_run(run_id: str, root: Path | None = None) -> dict:
 
     doc = (_artifact(run, "document") or {}).get("data") or {}
     uploaded = is_uploaded(bpmn)
-    resources = bpmn_resources(bpmn_xml) if uploaded else _resources(model, warnings)
+    resources = bpmn_resources(bpmn_xml) if uploaded else _resources(model, warnings, (_artifact(run, TERM_MAPPINGS) or {}).get("data"))
     ir = (_artifact(run, "ir") or {}).get("data")
     return {
         "run_id": run.name,
@@ -173,11 +173,10 @@ def load_run(run_id: str, root: Path | None = None) -> dict:
     }
 
 
-def _resources(model, warnings: list[str]) -> dict:
+def _resources(model, warnings: list[str], term_mappings: list[dict] | None) -> dict:
     """The resources of a generated model, from the artifacts that ``model(name, parse)`` reads."""
     evidence = model("evidence", EvidenceSet.model_validate)
     process = model("ir", Process.model_validate)
-    annotations = model("terminology", lambda d: [TerminologyAnnotation.model_validate(a) for a in d])
 
     graph = None
     if process is not None:
@@ -189,8 +188,8 @@ def _resources(model, warnings: list[str]) -> dict:
     return build_resources(
         evidence or EvidenceSet.model_construct(items=[]),
         process or _EmptyProcess(),
-        annotations or [],
         _Model(graph) if graph is not None else _Model(None),
+        term_mappings,
     )
 
 

@@ -45,8 +45,8 @@ def build_validation(bpmn_xml: str, dmn_xml: str | None) -> dict:
     }
 
 
-def build_resources(evidence, process, annotations, model) -> dict:
-    """Shape extracted artifacts for display (identical to the original demo payload)."""
+def build_resources(evidence, process, model, term_mappings: list[dict] | None = None) -> dict:
+    """Shape extracted artifacts for display."""
     return {
         "actors": process.actors,
         "evidence": [
@@ -74,23 +74,7 @@ def build_resources(evidence, process, annotations, model) -> dict:
             }
             for el in process.elements
         ],
-        "terminology": [
-            {
-                "element_name": a.element_name,
-                "mappings": [
-                    {
-                        "surface_form": m.surface_form,
-                        "normalized_label": m.normalized_label,
-                        "ontology": m.ontology,
-                        "concept_id": m.concept_id,
-                        "match_type": m.match_type.value,
-                        "confidence": m.confidence,
-                    }
-                    for m in a.mappings
-                ],
-            }
-            for a in annotations
-        ],
+        "term_mappings": term_mappings or [],
         "decisions": [
             {
                 "id": d.id,

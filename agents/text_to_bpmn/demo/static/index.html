@@ -67,6 +67,7 @@
     <div class="row">
       <label>Max output tokens <input type="number" id="maxtokens" step="1" /></label>
       <label><input type="checkbox" id="precheck" /> Precheck: ask the LLM if this describes a process</label>
+      <label><input type="checkbox" id="mapterms" /> Map terms to a standard ontology (not available yet)</label>
     </div>
     <div class="row">
       <label class="file">📄 Upload file<input id="file" type="file" accept=".txt,.md,.pdf,.doc,.docx" hidden /></label>
@@ -287,10 +288,12 @@ async function generate() {
     say('Generating… (extraction → IR → BPMN)', 'busy');
     $('#resources').innerHTML = ''; $('#badges').innerHTML = '';
     const data = await post('/api/generate', {
-      text, process_name: $('#pname').value.trim(), max_tokens: box.value ? Number(box.value) : null,
+      text, process_name: $('#pname').value.trim(), map_terms: $('#mapterms').checked, max_tokens: box.value ? Number(box.value) : null,
     });
     await render(data);
-    say(`Done · run ${data.run_id} · ${data.provider}`, 'success');
+    const done = `Done · run ${data.run_id} · ${data.provider}`;
+    if (data.term_mapping_error) say(`${done}\nThe terms were not mapped to an ontology: ${data.term_mapping_error}`, 'warning');
+    else say(done, 'success');
     loadRuns();  // the new run is now stored
   } catch (err) {
     $('#diagram-msg').innerHTML = '';
@@ -868,13 +871,13 @@ function renderResources(r, uploaded) {
     <tr><td class="muted">${esc(e.id)}</td><td class="muted">${esc(e.section||'')}</td><td>${esc(e.text)}</td></tr>
   `).join('');
 
-  const termRows = r.terminology.flatMap(a => a.mappings.map(m => `
+  const termRows = r.term_mappings.map(m => `
     <tr>
       <td>${esc(m.surface_form)}</td>
       <td>${esc(m.normalized_label||'—')}</td>
       <td>${m.ontology?`<span class="tag">${esc(m.ontology)} ${esc(m.concept_id||'')}</span>`:'<span class="muted">no match</span>'}</td>
       <td class="muted">${esc(m.match_type)} · ${(m.confidence*100||0).toFixed(0)}%</td>
-    </tr>`)).join('');
+    </tr>`).join('');
 
   const decisions = r.decisions.map(d => `
     <details ${r.decisions.length===1?'open':''} style="margin-top:8px">
@@ -891,16 +894,16 @@ function renderResources(r, uploaded) {
       <p class="muted" style="margin-top:-4px">${uploaded ? '' : r.counts.evidence + ' evidence items · '}${r.counts.elements} elements · ${r.counts.relations} relations</p>
       <h2 style="margin-top:14px">Actors / lanes</h2>${actors}
     </div>
-    <div class="${uploaded ? 'col' : 'grid2'}">
+    <div class="${termRows || decisions ? 'grid2' : 'col'}">
       <div class="card">
         <h2>Process elements</h2>
         <table><tr><th>Type</th><th>Name</th><th>Actor</th><th>Conditions</th></tr>${elementRows}</table>
       </div>
-      ${uploaded ? '' : `<div class="card">
-        <h2>Terminology grounding</h2>
-        ${termRows ? `<table><tr><th>Term</th><th>Normalized</th><th>Ontology</th><th>Match</th></tr>${termRows}</table>` : '<span class="muted">no terms mapped</span>'}
-        ${decisions}
-      </div>`}
+      ${termRows || decisions ? `<div class="card">
+        ${termRows ? `<h2>Terms in the ontology</h2>
+        <table><tr><th>Term</th><th>Normalized</th><th>Ontology</th><th>Match</th></tr>${termRows}</table>` : ''}
+        ${decisions ? `<h2${termRows ? ' style="margin-top:14px"' : ''}>Decision tables</h2>${decisions}` : ''}
+      </div>` : ''}
     </div>
     ${uploaded ? '' : `<div class="card">
       <h2>Evidence (source-anchored)</h2>

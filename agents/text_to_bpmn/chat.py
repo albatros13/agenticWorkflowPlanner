@@ -114,7 +114,6 @@ def _change(provider: LLMProvider, run_id: str, run: Path, instructions: str, me
             _, process = pipe.revise(before, instructions)
             if not process.elements:
                 raise ValueError("the result has no elements")
-            pipe.ground_terminology()
             result = pipe.compile_bpmn()
         except LLMError:
             raise

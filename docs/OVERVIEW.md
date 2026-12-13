@@ -37,6 +37,7 @@ user ─▶ COORDINATOR ─┬─▶ text_to_bpmn ─────────▶
 | **petriflow_generator** | BPMN / IR → Petriflow model (roles, decision forms) | `generate_petriflow` | ✅ core done; not yet run on an engine |
 | **text_to_eflint** | regulatory text → executable eFLINT | `generate_eflint`, `validate_eflint` | ✅ generation + repair loop |
 | **regulatory_docs** | documents → library + Qdrant vectors | `upload_document`, `find_documents`, `vectorize_document`, `list_vectorized`, `search_vectors` | ✅ in-process only |
+| **ontology_mapper** | text → terms mapped to an ontology | `map_terms` (called by `text_to_bpmn`) | 🚧 stub |
 | **eflint_verifier** | PNML + eFLINT + rules → verdict | `verify_eflint` | ✅ wraps the external service |
 
 ---
@@ -71,7 +72,7 @@ user ─▶ COORDINATOR ─┬─▶ text_to_bpmn ─────────▶
 
 **Does**
 - A staged pipeline: ingest (Markdown, text, PDF) → evidence anchored to its source → typed IR →
-  terminology grounding (SNOMED/LOINC) → deterministic BPMN/DMN with FEEL rules → validation
+  deterministic BPMN/DMN with FEEL rules → validation
   against the OMG XSDs plus connectivity checks.
 - Versions every artifact per run. Stored runs can be reloaded with no LLM call.
 

@@ -28,6 +28,7 @@ regulation ────► eFLINT specification ──────────�
 | [**eflint_property_author**](agents/eflint_property_author/README.md) | Turns requirements in plain language into temporal (LTL) properties of an eFLINT specification, for you to review and check. |
 | [**eflint_verifier**](agents/eflint_verifier/README.md) | Verifies a Petri net against an eFLINT specification and shows counterexamples. Uses the external eFLINT model-checking service. |
 | [**regulatory_docs**](agents/regulatory_docs/README.md) | Library of regulatory documents, with semantic search through Qdrant. The demo also deletes documents and manages their vectors. |
+| [**ontology_mapper**](agents/ontology_mapper/README.md) | *Not implemented yet.* Will map the terms in a text to a standard ontology. |
 
 ## Quick start
 
@@ -65,6 +66,7 @@ Each agent also runs on its own:
 | qualification_proposer | 8400 | – |
 | eflint_property_author | 8500 | – |
 | regulatory_docs | 8111 | 8110 |
+| ontology_mapper (stub) | 8600 | – |
 
 [`RUN.md`](RUN.md) has all the commands, including how to install a single agent and start the
 eFLINT service.

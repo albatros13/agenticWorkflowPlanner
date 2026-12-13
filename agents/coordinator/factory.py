@@ -13,6 +13,7 @@ from agents.contract import AgentRegistry
 from agents.qualification_proposer.agent import QualificationProposer
 from agents.eflint_property_author.agent import EflintPropertyAuthor
 from agents.eflint_verifier.agent import EflintVerifierHandler
+from agents.ontology_mapper.agent import OntologyMapperHandler
 from agents.paths import AGENTS_CONFIG, PROJECT_STATES_CONFIG
 from agents.petri_net_generator.agent import PetriNetGeneratorHandler
 from agents.petriflow_generator.agent import PetriflowGeneratorHandler
@@ -65,6 +66,7 @@ def build_coordinator(
         "petri_net_generator": PetriNetGeneratorHandler(),  # PM4Py loads lazily on first use
         "petriflow_generator": PetriflowGeneratorHandler(),
         "text_to_eflint": TextToEflintHandler(),  # LLM provider resolved per request
+        "ontology_mapper": OntologyMapperHandler(),
         "regulatory_docs": RegulatoryDocsHandler(),  # library, embedder and Qdrant load lazily
         # Client of the external eFLINT model-checking service (EFLINT_VERIFIER_URL, default :8100).
         "eflint_verifier": EflintVerifierHandler(),
@@ -75,6 +77,7 @@ def build_coordinator(
     verifier = registry.client("verify_eflint")
     handlers["qualification_proposer"].verifier = verifier
     handlers["eflint_property_author"].verifier = verifier
+    handlers["text_to_bpmn"].term_mapper = lambda request: registry.get("ontology_mapper").invoke(request)
     machine = StateMachine.from_config(PROJECT_STATES_CONFIG)
     cache = build_cache(os.getenv("SEMANTIC_CACHE", "noop"))
     return Coordinator(

@@ -21,9 +21,10 @@ from agents.runs import new_run_id
 
 from .pipeline.pipeline.artifacts import ArtifactStore
 from .runs import RunNotFoundError, _artifact, _run_path, display_name, runs_dir
+from .terms import ARTIFACT as TERM_MAPPINGS
 
-# What differs between versions. The source document and its chunks are the same for all.
-ARTIFACTS = ("evidence", "ir", "terminology", "bpmn", "dmn")
+# What differs between versions. The source document, its chunks and its terms are the same for all.
+ARTIFACTS = ("evidence", "ir", "bpmn", "dmn")
 
 _lock = threading.RLock()
 
@@ -180,7 +181,7 @@ def clone(run_id: str, version: int, *, name: str = "", root: Path | None = None
         new_id = new_run_id()
         target = ArtifactStore.new_run(root, new_id)
         # The BPMN last: a folder is a stored run once it has one.
-        for artifact in ("document", "chunks", "evidence", "ir", "terminology", "dmn"):
+        for artifact in ("document", "chunks", "evidence", "ir", TERM_MAPPINGS, "dmn"):
             record = source.record(artifact)
             if record:
                 target.save(artifact, record["data"], meta=record.get("meta"))

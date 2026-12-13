@@ -85,6 +85,14 @@
       "timeout_s": 300
     },
     {
+      "name": "ontology_mapper",
+      "description": "Terms in a text -> concepts of a standard ontology. Stub: not implemented yet. Called by text_to_bpmn, not routed from chat.",
+      "transport": "in_process",
+      "intents": [],
+      "base_url": null,
+      "timeout_s": 120
+    },
+    {
       "name": "eflint_property_author",
       "description": "Draft, review and validate standalone eFLINT temporal properties from natural language.",
       "transport": "in_process",

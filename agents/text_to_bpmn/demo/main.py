@@ -1,8 +1,8 @@
 """Demo API: natural-language process text -> extracted resources + BPMN diagram.
 
-POST /api/generate runs the pipeline (ingest -> evidence -> IR -> terminology ->
+POST /api/generate runs the pipeline (ingest -> evidence -> IR ->
 BPMN/DMN) on submitted text and returns the BPMN XML plus the extracted resources
-for display. The static frontend at ``/`` renders the diagram with bpmn-js.
+for display. With ``map_terms``, the terms in the text are also mapped to a standard ontology. The static frontend at ``/`` renders the diagram with bpmn-js.
 
 POST /api/extract_text?name=... turns an uploaded file (the raw request body: .txt, .md, .pdf, .doc or
 .docx) into text, which the page shows for review before generating.
@@ -60,6 +60,7 @@ app = FastAPI(title="Guideline-to-BPMN demo")
 class GenerateRequest(BaseModel):
     text: str = Field(min_length=1)
     process_name: str = ""
+    map_terms: bool = False  # also map the terms in the text to a standard ontology
     # The most one model answer may contain; None: the configured default.
     max_tokens: int | None = Field(default=None, ge=MIN_MAX_TOKENS, le=MAX_MAX_TOKENS)
 
@@ -141,7 +142,7 @@ def generate(req: GenerateRequest) -> dict:
     result = handler.handle(
         AgentRequest(
             intent=ENGINEER_PROCESS,
-            payload={"text": req.text, "process_name": req.process_name},
+            payload={"text": req.text, "process_name": req.process_name, "map_terms": req.map_terms},
         )
     )
     if not result.ok:  # surface pipeline/LLM failures to the UI

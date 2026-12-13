@@ -13,7 +13,7 @@ cd agents/<agent> && uv sync         # one agent in its own isolated env (then r
 ```
 
 Agent extras: `text_to_bpmn`, `text_to_eflint`, `coordinator`, `regulatory_docs`,
-`petri_net_generator`, `petriflow_generator`, `eflint_verifier`.
+`petri_net_generator`, `petriflow_generator`, `ontology_mapper`, `eflint_verifier`.
 
 ## Agents and demos
 
@@ -27,6 +27,7 @@ uv run uvicorn agents.petriflow_generator.service:app    --port 8220   # BPMN ->
 uv run uvicorn agents.eflint_verifier.service:app        --port 8300   # eFLINT verifier service (needs external service)
 uv run uvicorn agents.qualification_proposer.service:app --port 8400   # qualification proposer service
 uv run uvicorn agents.eflint_property_author.service:app --port 8500   # eFLINT property author service
+uv run uvicorn agents.ontology_mapper.service:app        --port 8600   # ontology mapping service (stub)
 uv run python -m agents.petri_net_generator.from_bpmn_run                   # list saved text_to_bpmn runs
 uv run python -m agents.petri_net_generator.from_bpmn_run <run_id> --out nets/ --dot
 uv run python -m agents.petriflow_generator.from_bpmn_run <run_id> --out models/

@@ -1,13 +1,11 @@
-"""Stage orchestration for Phases 1-4.
+"""Stage orchestration.
 
 Each stage is independently callable and persists its artifact; each depends on
 the previous via :meth:`ArtifactStore.require`, so a missing upstream artifact
-raises instead of silently continuing (guideline Step 1). BPMN compilation
-(Phase 5) plugs in after ``terminology`` in a later step.
+raises instead of silently continuing (guideline Step 1).
 """
 from __future__ import annotations
 
-from functools import lru_cache
 from pathlib import Path
 
 from ..bpmn.compiler import BpmnCompiler, CompiledModel
@@ -21,16 +19,9 @@ from ..ingestion.pdf_loader import PdfLoader
 from ..ir.models import Process
 from ..llm.base import LLMProvider
 from ..logic.interpreter import ProcessLogicInterpreter
-from ..terminology.resolver import TerminologyResolver
 from .artifacts import ArtifactStore
 
 _LOADERS: list[DocumentLoader] = [MarkdownLoader(), PdfLoader()]
-
-
-@lru_cache(maxsize=1)
-def _default_resolver() -> TerminologyResolver:
-    """The bundled terminology config, parsed once per process (the resolver is read-only)."""
-    return TerminologyResolver.from_config()
 
 
 class Pipeline:
@@ -40,12 +31,10 @@ class Pipeline:
         *,
         store: ArtifactStore,
         settings: Settings | None = None,
-        resolver: TerminologyResolver | None = None,
     ):
         self.provider = provider
         self.store = store
         self.settings = settings or Settings.from_env()
-        self.resolver = resolver or _default_resolver()
         self._chunker = SemanticChunker()
 
     def _meta(self, extra: dict | None = None) -> dict:
@@ -98,7 +87,7 @@ class Pipeline:
         self.store.save("ir", process, meta=self._meta({"n_elements": len(process.elements)}))
         return process
 
-    # --- Stage 4: terminology grounding ---------------------------------------
+    # --- Stage 3, for a change of a model --------------------------------------
     def revise(self, base: ArtifactStore, instructions: str) -> tuple[EvidenceSet, Process]:
         """Reuse a saved process and its evidence, recording the instruction as a new source."""
         document = base.require("document")
@@ -123,13 +112,7 @@ class Pipeline:
         self.store.save("ir", revised, meta=self._meta())
         return evidence, revised
 
-    def ground_terminology(self) -> list:
-        process = Process.model_validate(self.store.require("ir"))
-        annotations = self.resolver.annotate_process(process)
-        self.store.save("terminology", annotations, meta=self._meta({"n_annotations": len(annotations)}))
-        return annotations
-
-    # --- Stage 5: deterministic BPMN + DMN compilation ------------------------
+    # --- Stage 4: deterministic BPMN + DMN compilation ------------------------
     def compile_bpmn(self) -> CompiledModel:
         process = Process.model_validate(self.store.require("ir"))
         model = BpmnCompiler().compile(process)
@@ -142,9 +125,7 @@ class Pipeline:
         return model
 
     # --- convenience -----------------------------------------------------------
-    def run_through_terminology(self, path: Path, *, process_name: str = "") -> Process:
+    def run_through_ir(self, path: Path, *, process_name: str = "") -> Process:
         self.ingest(path)
         self.extract_evidence()
-        process = self.interpret(process_name=process_name)
-        self.ground_terminology()
-        return process
+        return self.interpret(process_name=process_name)

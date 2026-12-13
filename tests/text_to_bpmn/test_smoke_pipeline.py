@@ -1,5 +1,5 @@
 """Guideline Step 1 smoke test: a minimal input passes through every implemented
-pipeline stage (ingest -> evidence -> IR -> terminology) using a mocked LLM, and
+pipeline stage (ingest -> evidence -> IR -> BPMN) using a mocked LLM, and
 the pipeline fails explicitly when a required upstream artifact is missing."""
 from pathlib import Path
 
@@ -60,7 +60,7 @@ def _scripted_provider(chunk_by_section):
     })
 
 
-def test_full_pipeline_through_terminology(tmp_path):
+def test_full_pipeline(tmp_path):
     store = ArtifactStore(tmp_path / "run1")
     # Discover chunk ids deterministically to wire the scripted provider.
     from agents.text_to_bpmn.pipeline.ingestion.chunker import SemanticChunker
@@ -75,7 +75,7 @@ def test_full_pipeline_through_terminology(tmp_path):
     provider = _scripted_provider(chunk_by_section)
     pipe = Pipeline(provider, store=store)
 
-    process = pipe.run_through_terminology(FIXTURES / "smoke_bph.md", process_name="BPH")
+    process = pipe.run_through_ir(FIXTURES / "smoke_bph.md", process_name="BPH")
 
     # IR is well-formed and preserves semantics.
     d1 = process.element("D1")
@@ -86,16 +86,12 @@ def test_full_pipeline_through_terminology(tmp_path):
     }
 
     # Every artifact was persisted (auditability).
-    for name in ("document", "chunks", "evidence", "ir", "terminology"):
+    for name in ("document", "chunks", "evidence", "ir"):
         assert store.has(name)
 
-    # Terminology annotated finasteride + IPSS without altering names.
-    annotations = store.load("terminology")
-    mapped = {m["surface_form"] for a in annotations for m in a["mappings"]}
-    assert {"finasteride", "IPSS"} <= mapped
     assert process.element("A1").name.startswith("Prescribe medical treatment")
 
-    # Stage 5: deterministic BPMN + DMN compilation, schema-valid and connected.
+    # Stage 4: deterministic BPMN + DMN compilation, schema-valid and connected.
     from agents.text_to_bpmn.pipeline.validation.schema import check_connectivity, validate_bpmn, validate_dmn
 
     model = pipe.compile_bpmn()

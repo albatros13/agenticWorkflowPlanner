@@ -1,7 +1,8 @@
 """The text->BPMN agent handler: generates BPMN models (``engineer_process``), compares two of them
 (``compare_bpmn``), and answers questions about or changes one (``discuss_process``).
 
-Generation runs the staged pipeline (ingest_text -> evidence -> interpret -> terminology -> compile_bpmn),
+Generation runs the staged pipeline (ingest_text -> evidence -> interpret -> compile_bpmn; optionally
+the terms in the text are mapped to an ontology),
 then packages the result into an :class:`AgentResult`.
 """
 from __future__ import annotations
@@ -22,6 +23,7 @@ from .pipeline.pipeline.runner import Pipeline
 from .runs import RunNotFoundError, delete_run, list_runs, load_model, load_run, runs_dir as default_runs_dir
 from .uploads import check_bpmn, store_bpmn
 from .versions import VersionConflict, chat_log, clone, find_version, go_to, history
+from .terms import ARTIFACT as TERM_MAPPINGS, configured_mapper, map_terms
 from .shaping import build_resources, build_validation, select_provider
 
 ENGINEER_PROCESS = "engineer_process"
@@ -59,6 +61,9 @@ class TextToBpmnHandler(AgentHandler):
       provider per request. Defaults to :func:`select_provider`, which resolves a real
       api-backed provider (Anthropic/OpenAI) from configuration.
 
+    ``term_mapper`` is the ontology mapping agent, for requests with ``map_terms``: what
+    :func:`~agents.contract.base.call_agent` takes. Defaults to the one in ``config/agents.json``.
+
     This keeps model/provider selection out of the pipeline and fully injectable.
     """
 
@@ -68,10 +73,12 @@ class TextToBpmnHandler(AgentHandler):
         provider: LLMProvider | None = None,
         provider_factory: Callable[[Settings], LLMProvider] | None = None,
         settings: Settings | None = None,
+        term_mapper=None,
     ):
         self._provider = provider
         self._provider_factory = provider_factory or select_provider
         self._settings = settings
+        self.term_mapper = term_mapper or configured_mapper
 
     def manifest(self) -> AgentManifest:
         return AgentManifest(
@@ -91,6 +98,8 @@ class TextToBpmnHandler(AgentHandler):
                             "current_artifact": {"type": "string"},
                             "run_ids": {"type": "array", "items": {"type": "string"}},
                             "change_instructions": {"type": "string", "minLength": 1},
+                            "map_terms": {"type": "boolean", "default": False,
+                                          "description": "also map the terms in the text to a standard ontology"},
                         },
                         "anyOf": [{"required": ["text"]},
                                   {"required": ["current_artifact", "run_ids", "change_instructions"]}],
@@ -165,6 +174,12 @@ class TextToBpmnHandler(AgentHandler):
                 error="payload.text is required and must be non-empty.",
             )
         process_name = request.payload.get("process_name", "")
+        wants_terms = request.payload.get("map_terms", False)
+        if not isinstance(wants_terms, bool):
+            return AgentResult(
+                agent="text_to_bpmn", intent=request.intent, status=JobStatus.failed,
+                error="payload.map_terms must be true or false.", error_code="invalid",
+            )
 
         settings = self._settings or Settings.from_env()
         try:
@@ -181,6 +196,7 @@ class TextToBpmnHandler(AgentHandler):
         store = ArtifactStore.new_run(runs_dir, run_id)
         pipe = Pipeline(provider, store=store, settings=settings)
 
+        base = None
         try:
             if instructions:
                 run_ids = request.payload.get("run_ids", [])
@@ -196,7 +212,6 @@ class TextToBpmnHandler(AgentHandler):
                 pipe.ingest_text(text)
                 evidence = pipe.extract_evidence()
                 process = pipe.interpret(process_name=process_name)
-            annotations = pipe.ground_terminology()
             model = pipe.compile_bpmn()
         except Exception as exc:  # surface pipeline/LLM failures
             return AgentResult(
@@ -204,15 +219,27 @@ class TextToBpmnHandler(AgentHandler):
                 artifacts_ref=run_id, error=f"{type(exc).__name__}: {exc}",
             )
 
+        # The terms are those of the source text, which a change of the model leaves as it is.
+        term_mappings, term_error = (base.load(TERM_MAPPINGS) if base else None), None
+        if wants_terms:
+            found, term_error = map_terms(self.term_mapper, store.require("document")["text"],
+                                          correlation_id=request.correlation_id)
+            if term_error is None:
+                term_mappings = found
+        if term_mappings is not None:
+            store.save(TERM_MAPPINGS, term_mappings)
+
         output = {
             "run_id": run_id,
             "provider": provider.name,
             "bpmn_xml": model.bpmn_xml,
             "dmn_xml": model.dmn_xml,
-            "resources": build_resources(evidence, process, annotations, model),
+            "resources": build_resources(evidence, process, model, term_mappings),
             "validation": build_validation(model.bpmn_xml, model.dmn_xml),
             "model_warnings": process.warnings,
         }
+        if term_error:
+            output["term_mapping_error"] = term_error
         if instructions:
             output["uncertainties"] = process.uncertainties
             # As in generation, diagnostics do not prevent saving compiled BPMN.

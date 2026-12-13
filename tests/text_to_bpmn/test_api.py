@@ -72,8 +72,8 @@ def test_generate_returns_bpmn_and_resources(tmp_path, monkeypatch):
     assert decision["gateway_kind"] == "XOR"
     # DMN table generated with FEEL rules.
     assert data["dmn_xml"] and res["decisions"][0]["inputs"] == ["IPSS improvement"]
-    # Terminology grounded IPSS.
-    assert any(m["surface_form"] == "IPSS" for a in res["terminology"] for m in a["mappings"])
+    # Terms are only mapped on request.
+    assert res["term_mappings"] == [] and "term_mapping_error" not in data
 
 
 def test_generate_rejects_empty_text(monkeypatch):

@@ -1,0 +1,19 @@
+# Standalone project for the ontology mapping agent.
+#
+#     cd agents/ontology_mapper
+#     uv sync
+#     uv run uvicorn agents.ontology_mapper.service:app --port 8600
+#
+# The dependency set is defined once in the root pyproject's `ontology_mapper` extra.
+[project]
+name = "ontology-mapper-agent"
+version = "0.0.1"
+description = "Locates terms in a text and maps them to a standard ontology (stub)."
+requires-python = ">=3.11"
+dependencies = ["agentic-workflow-planner[ontology_mapper]"]
+
+[tool.uv.sources]
+agentic-workflow-planner = { path = "../..", editable = true }
+
+[tool.uv]
+package = false
